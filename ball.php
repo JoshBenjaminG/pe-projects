@@ -36,7 +36,10 @@ if (is_array($projects)) {
 
 $github  = ['label' => 'GitHub',  'href' => 'https://github.com/JoshBenjaminG',        'external' => true];
 $codepen = ['label' => 'CodePen', 'href' => 'https://codepen.io/JoshuaEg/pens/public', 'external' => true];
-$email   = ['label' => 'Email',   'href' => 'mailto:joshuaegage@gmail.com',            'external' => false];
+$email   = ['label' => 'Email',   'href' => 'mailto:joshuaegage@gmail.com',            'external' => false, 'contact' => true];
+
+// Existing JotForm "General Inquiry Contact Form" (also used by templates/modules/contact-me.php).
+$contactFormUrl = 'https://form.jotform.com/251316628919161';
 
 // Links that form the outline of the ball, and the few that sit inside it.
 $ballData = [
@@ -48,6 +51,9 @@ function linkAttrs($link) {
 	$attrs = 'href="' . htmlspecialchars($link['href'], ENT_QUOTES) . '"';
 	if ($link['external']) {
 		$attrs .= ' target="_blank" rel="noopener"';
+	}
+	if (!empty($link['contact'])) {
+		$attrs .= ' data-contact';
 	}
 	return $attrs;
 }
@@ -105,6 +111,30 @@ function asset($path) {
 		<button id="ball-rebuild" class="ball-rebuild" type="button">Rebuild the ball</button>
 		<!-- pieces are created by js/ball/ball.js -->
 	</main>
+
+	<dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-title">
+		<div class="contact-dialog__panel">
+			<header class="contact-dialog__header">
+				<h2 id="contact-title">Let&rsquo;s talk</h2>
+				<button type="button" class="contact-dialog__close" data-close aria-label="Close contact form">&times;</button>
+			</header>
+
+			<div class="contact-dialog__frame">
+				<p class="contact-dialog__loading">Loading form&hellip;</p>
+				<iframe
+					id="JotFormIFrame-251316628919161"
+					title="Contact form"
+					data-src="<?= htmlspecialchars($contactFormUrl) ?>"
+					allowtransparency="true"
+					scrolling="no"></iframe>
+			</div>
+
+			<p class="contact-dialog__alt">
+				Prefer email? <a href="mailto:joshuaegage@gmail.com">joshuaegage@gmail.com</a>
+				<button type="button" class="contact-dialog__copy" data-copy="joshuaegage@gmail.com">Copy</button>
+			</p>
+		</div>
+	</dialog>
 
 	<noscript>
 		<style>.menu-toggle { display: none; } .ball-menu { display: block !important; }</style>

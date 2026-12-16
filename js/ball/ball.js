@@ -17,6 +17,8 @@
 
 	// ---------- hamburger menu ----------
 
+	var closeMenu = function () {};
+
 	(function menu() {
 		var toggle = document.querySelector('.menu-toggle');
 		var panel = document.getElementById('ball-menu');
@@ -40,6 +42,10 @@
 			}, 260);
 		}
 
+		closeMenu = function () {
+			if (toggle.getAttribute('aria-expanded') === 'true') close();
+		};
+
 		toggle.addEventListener('click', function () {
 			if (toggle.getAttribute('aria-expanded') === 'true') close();
 			else open();
@@ -53,6 +59,70 @@
 				toggle.focus();
 			}
 		});
+	})();
+
+	// ---------- contact form pop-up (the "Email" links) ----------
+
+	(function contact() {
+		var dialog = document.getElementById('contact-dialog');
+		if (!dialog || typeof dialog.showModal !== 'function') return; // old browser: plain mailto
+		var iframe = dialog.querySelector('iframe');
+		var opener = null;
+		var loaded = false;
+
+		function loadForm() {
+			if (loaded) return;
+			loaded = true;
+			iframe.addEventListener('load', function () { dialog.classList.add('is-loaded'); });
+			iframe.src = iframe.getAttribute('data-src');
+			// JotForm's own helper resizes the iframe to fit the form.
+			var script = document.createElement('script');
+			script.src = 'https://cdn.jotfor.ms/s/umd/latest/for-form-embed-handler.js';
+			script.onload = function () {
+				if (window.jotformEmbedHandler) {
+					window.jotformEmbedHandler("iframe[id='" + iframe.id + "']", 'https://form.jotform.com/');
+				}
+			};
+			document.body.appendChild(script);
+		}
+
+		function open(from) {
+			opener = from || document.activeElement;
+			closeMenu();
+			loadForm();
+			dialog.showModal();
+			dialog.querySelector('[data-close]').focus();
+		}
+
+		document.addEventListener('click', function (e) {
+			var link = e.target.closest && e.target.closest('a[data-contact]');
+			if (!link || e.defaultPrevented) return; // ball pieces cancel clicks while the ball is whole
+			e.preventDefault();
+			open(link);
+		});
+
+		dialog.addEventListener('click', function (e) {
+			if (e.target === dialog || e.target.closest('[data-close]')) dialog.close();
+		});
+
+		dialog.addEventListener('close', function () {
+			if (opener && document.contains(opener) && opener.tabIndex !== -1) opener.focus({ preventScroll: true });
+			opener = null;
+		});
+
+		var copyBtn = dialog.querySelector('[data-copy]');
+		if (copyBtn) {
+			copyBtn.addEventListener('click', function () {
+				var text = copyBtn.getAttribute('data-copy');
+				var done = function () {
+					copyBtn.textContent = 'Copied';
+					setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1800);
+				};
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(text).then(done, function () {});
+				}
+			});
+		}
 	})();
 
 	var Matter = window.Matter;
@@ -253,6 +323,7 @@
 			a.rel = 'noopener';
 		}
 		a.setAttribute('aria-label', p.link.label);
+		if (p.link.contact) a.setAttribute('data-contact', '');
 		a.setAttribute('draggable', 'false');
 		a.tabIndex = -1;
 		a.style.setProperty('--f', p.f.toFixed(2) + 'px');
