@@ -1,0 +1,323 @@
+/* Ball theme — see ball.php / js/ball/ball.js */
+
+:root {
+	--pink: #eeb3c1;
+	--blue: #9fb6d3;
+	--ink: #2a1d2c;
+	--ink-soft: #4a3550;
+	--font: "Archivo", "Arial Black", system-ui, sans-serif;
+	--bg-duration: 2.8s;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+}
+
+body.ball-theme {
+	background-color: var(--pink);
+	color: var(--ink);
+	font-family: var(--font);
+	transition: background-color var(--bg-duration) ease;
+	-webkit-tap-highlight-color: transparent;
+	overscroll-behavior: none;
+}
+
+body.ball-theme.is-exploded {
+	background-color: var(--blue);
+}
+
+/* Fine grain so the flat colour reads as matte rather than glossy. */
+body.ball-theme::after {
+	content: "";
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 5;
+	opacity: 0.07;
+	mix-blend-mode: multiply;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.visually-hidden {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---------- Stage + pieces ---------- */
+
+.stage {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.stage.is-exploded {
+	cursor: pointer; /* click empty space to rebuild */
+}
+
+.piece {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	color: var(--ink);
+	text-decoration: none;
+	will-change: transform;
+	pointer-events: none;
+	opacity: 0;
+	transition: color 0.2s ease, opacity 0.5s ease;
+	-webkit-user-drag: none;
+	touch-action: none;
+}
+
+.stage.is-ready .piece {
+	opacity: 1;
+}
+
+.stage .g {
+	position: absolute;
+	left: 0;
+	top: 0;
+	transform-origin: 0 0;
+	font-family: var(--font);
+	font-weight: 800;
+	font-size: var(--f, 32px);
+	line-height: 1;
+	white-space: pre;
+	letter-spacing: 0;
+}
+
+.stage.is-exploded .piece {
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.stage.is-exploded .piece:hover,
+.piece:focus-visible {
+	color: #fff;
+}
+
+.piece:focus-visible {
+	outline: none;
+}
+
+.piece:focus-visible .g {
+	text-decoration: underline;
+	text-decoration-thickness: 0.08em;
+}
+
+.piece.is-dragging {
+	cursor: grabbing;
+}
+
+/* Invisible round button over the resting ball: the click / keyboard target. */
+.ball-trigger {
+	position: absolute;
+	left: 0;
+	top: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	z-index: 2;
+}
+
+.ball-trigger[hidden] {
+	display: none;
+}
+
+.ball-trigger:focus-visible {
+	outline: 2px dashed var(--ink-soft);
+	outline-offset: 6px;
+}
+
+.stage.is-hovering .piece {
+	color: var(--ink-soft);
+}
+
+/* Keyboard-only: appears when tabbed to while the pieces are on the floor. */
+.ball-rebuild {
+	position: absolute;
+	left: 50%;
+	top: 20px;
+	transform: translate(-50%, -200%);
+	padding: 10px 16px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ink);
+	color: #fff;
+	font: 500 15px/1 var(--font);
+	z-index: 3;
+}
+
+.ball-rebuild:focus-visible {
+	transform: translate(-50%, 0);
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+/* ---------- Hamburger ---------- */
+
+.menu-toggle {
+	position: fixed;
+	top: max(16px, env(safe-area-inset-top));
+	right: max(16px, env(safe-area-inset-right));
+	z-index: 20;
+	width: 48px;
+	height: 48px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	display: grid;
+	place-content: center;
+	gap: 6px;
+}
+
+.menu-toggle span {
+	display: block;
+	width: 26px;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--ink);
+	transition: transform 0.3s ease, opacity 0.2s ease, background-color 0.3s ease;
+}
+
+.menu-toggle:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
+
+.menu-toggle[aria-expanded="true"] span {
+	background: var(--pink);
+}
+
+.menu-toggle[aria-expanded="true"] span:nth-child(1) {
+	transform: translateY(9px) rotate(45deg);
+}
+
+.menu-toggle[aria-expanded="true"] span:nth-child(2) {
+	opacity: 0;
+}
+
+.menu-toggle[aria-expanded="true"] span:nth-child(3) {
+	transform: translateY(-9px) rotate(-45deg);
+}
+
+.menu-toggle[aria-expanded="true"]:focus-visible {
+	outline-color: var(--pink);
+}
+
+/* ---------- Menu panel ---------- */
+
+.ball-menu {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	overflow-y: auto;
+	background: rgba(42, 29, 44, 0.96);
+	color: var(--pink);
+	opacity: 0;
+	transition: opacity 0.25s ease;
+}
+
+.ball-menu.is-open {
+	opacity: 1;
+}
+
+.ball-menu__inner {
+	min-height: 100%;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	padding: 88px 28px 48px;
+	max-width: 640px;
+	margin: 0 auto;
+}
+
+.ball-menu ul {
+	list-style: none;
+	margin: 0 0 32px;
+	padding: 0;
+}
+
+.ball-menu__heading {
+	margin: 0 0 10px;
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	opacity: 0.7;
+}
+
+.ball-menu li a {
+	display: inline-block;
+	padding: 6px 0;
+	color: var(--pink);
+	font-size: clamp(26px, 6vw, 40px);
+	font-weight: 800;
+	line-height: 1.15;
+	text-decoration: none;
+	transform: translateY(8px);
+	opacity: 0;
+	transition: transform 0.35s ease, opacity 0.35s ease, color 0.2s ease;
+}
+
+.ball-menu.is-open li a {
+	transform: none;
+	opacity: 1;
+}
+
+.ball-menu li:nth-child(2) a { transition-delay: 0.03s, 0.03s, 0s; }
+.ball-menu li:nth-child(3) a { transition-delay: 0.06s, 0.06s, 0s; }
+.ball-menu li:nth-child(4) a { transition-delay: 0.09s, 0.09s, 0s; }
+.ball-menu li:nth-child(5) a { transition-delay: 0.12s, 0.12s, 0s; }
+
+.ball-menu li a:hover,
+.ball-menu li a:focus-visible {
+	color: #fff;
+	outline: none;
+	text-decoration: underline;
+	text-decoration-thickness: 0.06em;
+	text-underline-offset: 0.12em;
+}
+
+.ball-menu__back {
+	color: var(--pink);
+	font-size: 15px;
+	font-weight: 500;
+	opacity: 0.8;
+}
+
+.ball-menu__back:hover,
+.ball-menu__back:focus-visible {
+	opacity: 1;
+	color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ball-menu,
+	.ball-menu li a,
+	.menu-toggle span {
+		transition: none;
+	}
+}
