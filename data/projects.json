@@ -1,18 +1,4 @@
 [
-    {
-        "heading": "QueryQuest",
-        "technologies": "JavaScript, SQLite, WebAssembly",
-        "description": "Practice SQL in your browser with 45 interactive lessons. Write queries against sample databases, check your results, and pick up where you left off.",
-        "thumbnail": "/projects/queryquest/logo.svg",
-        "url": "/projects/queryquest/",
-        "hasCaseStudy": false,
-        "hasRepo": true,
-        "hasDemo": true,
-        "youtube": false,
-        "youtubeurl": false,
-        "gitrepo": "https://github.com/JoshBenjaminG/pe-projects/tree/master/projects/queryquest",
-        "slug": "queryquest"
-    },
         {
         "heading": "Lift Tracker",
         "technologies": "PHP, Vanilla JS, Supabase",
