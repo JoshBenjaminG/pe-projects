@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PostgreSQL Sandbox</title>
+  <meta name="description" content="Paste a schema, write queries and see the results. Real PostgreSQL running in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23244a7b%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27sans-serif%27 font-size=%2715%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EPG%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css?v=1">
+  <script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><b>PG</b><span>Sandbox</span></a>
+    <span class="engine" id="engine">Starting PostgreSQL…</span>
+    <nav class="toplinks">
+      <a href="/projects/queryquest/">QueryQuest lessons</a>
+      <a href="/">josheg.com</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel side" aria-label="Database setup, schema and prompts">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="on" data-tab="setup">Setup</button>
+        <button role="tab" data-tab="schema">Schema</button>
+        <button role="tab" data-tab="prompts" id="promptsTab">Prompts</button>
+      </div>
+
+      <div class="tabpane" id="tab-setup">
+        <label class="label" for="preset">Starting database</label>
+        <select id="preset"></select>
+        <label class="label" for="setupSql">Tables and data (CREATE TABLE, INSERT …)</label>
+        <textarea id="setupSql" class="code" spellcheck="false"></textarea>
+        <div class="row">
+          <button class="primary" id="loadBtn">Load into database</button>
+          <button class="ghost" id="restoreBtn" title="Put back the preset's original setup SQL">Restore preset</button>
+        </div>
+        <p class="note">Loading wipes the database and rebuilds it from this SQL. Use it to reset after changing or deleting data.</p>
+        <div id="setupStatus" class="status" aria-live="polite"></div>
+      </div>
+
+      <div class="tabpane" id="tab-schema" hidden>
+        <div id="schema" class="schema"></div>
+      </div>
+
+      <div class="tabpane" id="tab-prompts" hidden>
+        <p class="note">Click a prompt to add it to the editor as a comment. Tick it off when you're done.</p>
+        <div id="prompts"></div>
+      </div>
+    </section>
+
+    <section class="panel work" aria-label="Query editor and results">
+      <div class="editorhead">
+        <span>query.sql</span>
+        <span class="hint">Ctrl+Enter / ⌘+Enter runs everything, or only the selected text</span>
+      </div>
+      <textarea id="editor" class="code editor" spellcheck="false" aria-label="SQL editor"></textarea>
+      <div class="actions">
+        <div class="row">
+          <button class="primary" id="runBtn" disabled>Run</button>
+          <button class="ghost" id="clearBtn">Clear results</button>
+        </div>
+        <span class="note small">Also understands <code>\dt</code>, <code>\d</code>, <code>\d table</code> and <code>\ds</code></span>
+      </div>
+      <div id="results" class="results" aria-live="polite">
+        <div class="empty">Results show up here.</div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
