@@ -1,0 +1,1005 @@
+[
+  {
+    "name": "Introduction",
+    "lessons": [
+      {
+        "title": "Welcome to SQL",
+        "text": "SQL lets you read data and change records in a relational database. The practice engine here is SQLite: statements in other SQL dialects may differ. A lesson may ask you to write SQL or reason about a small dataset.",
+        "task": "What does SQL help you do?",
+        "sql": "{\"options\": [\"Design a website layout\", \"Read and manage data in a database\", \"Compress images\"], \"answer\": 1}",
+        "type": "quiz",
+        "concept": "SQL lets you read data and change records in a relational database. The practice engine here is SQLite: statements in other SQL dialects may differ. A lesson may ask you to write SQL or reason about a small dataset.",
+        "tip": "Work through the chapters in order if you are new to SQL. You can revisit any lesson from the top dropdowns.",
+        "explanation": "SELECT reads data; INSERT, UPDATE, and DELETE change records.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Relational databases",
+        "text": "In a relational table, a row describes one record and each column has a name. Tables can be related through matching key values. Document and key-value databases organize data differently; they can still represent relationships.",
+        "task": "Which structure is typical of a relational database?",
+        "sql": "{\"options\": [\"Tables with rows and named columns\", \"Documents with flexible nested fields\", \"Key-value pairs addressed by a key\"], \"answer\": 0}",
+        "type": "quiz",
+        "concept": "In a relational table, a row describes one record and each column has a name. Tables can be related through matching key values. Document and key-value databases organize data differently; they can still represent relationships.",
+        "tip": "Focus on the way records are organized, rather than assuming only relational databases can contain relationships.",
+        "explanation": "Rows and named columns are the table structure used by relational databases.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Connecting the dots",
+        "text": "A student can take several courses, and a course can have several students. The enrollments table stores one student–course pair per row. Use the three reference tables below to follow the relationship; you do not need to write SQL.",
+        "task": "How many distinct courses is Curly enrolled in?",
+        "sql": "{\"options\": [\"5\", \"4\", \"2\", \"1\"], \"answer\": 2}",
+        "type": "quiz",
+        "concept": "A student can take several courses, and a course can have several students. The enrollments table stores one student–course pair per row. Use the three reference tables below to follow the relationship; you do not need to write SQL.",
+        "tip": "First find Curly’s id in students. Then count rows in enrollments whose student_id equals that id. Do not count the rows in courses.",
+        "explanation": "Curly has id 2. The enrollment pairs (2, 3) and (2, 4) link Curly to Haskell Monads and TypeScript, so the answer is 2.",
+        "tables": [
+          "students",
+          "enrollments",
+          "courses"
+        ],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Your first query",
+        "text": "SELECT chooses result columns. An asterisk (*) means every column. FROM names the source table. The users table shown below already exists, so you only need to read it.",
+        "task": "Retrieve every column and row from users.",
+        "sql": "SELECT * FROM users;",
+        "type": "sql",
+        "concept": "SELECT chooses result columns. An asterisk (*) means every column. FROM names the source table. The users table shown below already exists, so you only need to read it.",
+        "tip": "SELECT * means every column; it does not create or change the table.",
+        "explanation": "SELECT * FROM users returns all six user records with id, name, age, and country.",
+        "example": "SELECT name\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Tables",
+    "lessons": [
+      {
+        "title": "Rows and columns",
+        "text": "A row is a record; a column is a named attribute. Put column names after SELECT, separated by commas, to project only those attributes. Reading columns does not remove other columns from the stored table.",
+        "task": "Show the name and country of every user.",
+        "sql": "SELECT name, country FROM users;",
+        "type": "sql",
+        "concept": "A row is a record; a column is a named attribute. Put column names after SELECT, separated by commas, to project only those attributes. Reading columns does not remove other columns from the stored table.",
+        "tip": "Choose exactly the two requested columns, in the order given.",
+        "explanation": "The result needs name followed by country, with one result row for every user.",
+        "example": "SELECT id, age\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Create a table",
+        "text": "CREATE TABLE introduces a new table. Each column definition contains a column name and type. INTEGER is used here for whole numbers and TEXT for strings. The table notes does not exist at the start of a run.",
+        "task": "Create a new, empty table named notes with exactly two columns in this order: id INTEGER, body TEXT. Do not add constraints.",
+        "sql": "CREATE TABLE notes (id INTEGER, body TEXT);",
+        "type": "sql",
+        "concept": "CREATE TABLE introduces a new table. Each column definition contains a column name and type. INTEGER is used here for whole numbers and TEXT for strings. The table notes does not exist at the start of a run.",
+        "tip": "Put both column definitions inside parentheses. This task does not request a primary key or any additional constraints.",
+        "explanation": "The new empty notes table needs exactly id INTEGER and body TEXT, in that order.",
+        "example": "CREATE TABLE reminders (\n  reminder_id INTEGER,\n  message TEXT\n);",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_createtable.html"
+        ]
+      },
+      {
+        "title": "Data types",
+        "text": "SQLite stores values using the storage classes NULL, INTEGER, REAL, TEXT, and BLOB. typeof(expression) reports a value’s current storage class as lowercase text. A declared column type gives affinity; ordinary SQLite tables do not enforce rigid types like many other engines.",
+        "task": "Return name and typeof(id) for every user, in that order. Name the second output column id_type.",
+        "sql": "SELECT name, typeof(id) AS id_type FROM users;",
+        "type": "sql",
+        "concept": "SQLite stores values using the storage classes NULL, INTEGER, REAL, TEXT, and BLOB. typeof(expression) reports a value’s current storage class as lowercase text. A declared column type gives affinity; ordinary SQLite tables do not enforce rigid types like many other engines.",
+        "tip": "Select name and typeof(id), and label the expression id_type using AS.",
+        "explanation": "Every practice user id is stored as an integer; id_type should therefore contain the text integer for each user.",
+        "example": "SELECT country, typeof(country) AS country_type\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Constraints",
+    "lessons": [
+      {
+        "title": "Primary keys",
+        "text": "A primary key identifies a record. In SQLite, INTEGER PRIMARY KEY is a useful choice: its values are unique, and SQLite assigns a row id when one is omitted. The tags table does not exist yet.",
+        "task": "Create a new, empty tags table with exactly id INTEGER PRIMARY KEY and name TEXT, in that order. Do not add other constraints.",
+        "sql": "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT);",
+        "type": "sql",
+        "concept": "A primary key identifies a record. In SQLite, INTEGER PRIMARY KEY is a useful choice: its values are unique, and SQLite assigns a row id when one is omitted. The tags table does not exist yet.",
+        "tip": "Use the exact type INTEGER for id. For this exercise, leave name as TEXT without extra constraints.",
+        "explanation": "The new empty tags table has id as its INTEGER PRIMARY KEY and name as TEXT.",
+        "example": "CREATE TABLE projects (\n  id INTEGER PRIMARY KEY,\n  title TEXT\n);",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_createtable.html"
+        ]
+      },
+      {
+        "title": "NOT NULL and UNIQUE",
+        "text": "NOT NULL rejects missing values. UNIQUE rejects duplicate non-NULL values; UNIQUE alone can still allow multiple NULLs in SQLite. Combining NOT NULL and UNIQUE on email requires every contact to have a distinct email. The contacts table does not exist yet.",
+        "task": "Create a new, empty contacts table with exactly id INTEGER PRIMARY KEY and email TEXT NOT NULL UNIQUE, in that order.",
+        "sql": "CREATE TABLE contacts (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE);",
+        "type": "sql",
+        "concept": "NOT NULL rejects missing values. UNIQUE rejects duplicate non-NULL values; UNIQUE alone can still allow multiple NULLs in SQLite. Combining NOT NULL and UNIQUE on email requires every contact to have a distinct email. The contacts table does not exist yet.",
+        "tip": "Both email constraints are needed. Put them after TEXT in the email definition.",
+        "explanation": "id is an INTEGER PRIMARY KEY; email is TEXT with both NOT NULL and UNIQUE.",
+        "example": "CREATE TABLE accounts (\n  id INTEGER PRIMARY KEY,\n  username TEXT NOT NULL UNIQUE\n);",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_createtable.html"
+        ]
+      },
+      {
+        "title": "Foreign keys",
+        "text": "A foreign key says that a non-NULL child key must match a key in a parent table when enforcement is enabled. For example, enrollments.student_id can reference students.id. A foreign key alone does not make the child column NOT NULL. SQLite enforcement is enabled per database connection with PRAGMA foreign_keys = ON.",
+        "task": "If enrollments.student_id is a non-NULL foreign key referencing students(id), what must that value match?",
+        "sql": "{\"options\": [\"A matching students.id value\", \"A matching courses.name value\", \"The total number of student rows\"], \"answer\": 0}",
+        "type": "quiz",
+        "concept": "A foreign key says that a non-NULL child key must match a key in a parent table when enforcement is enabled. For example, enrollments.student_id can reference students.id. A foreign key alone does not make the child column NOT NULL. SQLite enforcement is enabled per database connection with PRAGMA foreign_keys = ON.",
+        "tip": "The child column points to a parent key, not to the parent’s name or to an unrelated table.",
+        "explanation": "The value in enrollments.student_id identifies a matching students.id record.",
+        "tables": [
+          "students",
+          "enrollments"
+        ],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      }
+    ]
+  },
+  {
+    "name": "CRUD",
+    "lessons": [
+      {
+        "title": "CRUD",
+        "text": "CRUD means Create, Read, Update, and Delete. INSERT adds records; SELECT reads them; UPDATE changes existing records; DELETE removes records. Creating a record is different from defining a table with CREATE TABLE.",
+        "task": "Which SQL statement reads data?",
+        "sql": "{\"options\": [\"INSERT\", \"SELECT\", \"DELETE\", \"UPDATE\"], \"answer\": 1}",
+        "type": "quiz",
+        "concept": "CRUD means Create, Read, Update, and Delete. INSERT adds records; SELECT reads them; UPDATE changes existing records; DELETE removes records. Creating a record is different from defining a table with CREATE TABLE.",
+        "tip": "Match the operation Read to the statement that retrieves records.",
+        "explanation": "SELECT is the read operation in CRUD.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Insert Statement",
+        "text": "INSERT INTO adds a record. An explicit column list tells SQLite how the VALUES line maps to fields. The users.id column is an INTEGER PRIMARY KEY, so leaving it out lets SQLite supply the next id.",
+        "task": "Insert one new user: name Nora, age 27, country CA. Omit id so SQLite assigns it. Leave all existing rows unchanged.",
+        "sql": "INSERT INTO users (name, age, country) VALUES ('Nora',27,'CA');",
+        "type": "sql",
+        "concept": "INSERT INTO adds a record. An explicit column list tells SQLite how the VALUES line maps to fields. The users.id column is an INTEGER PRIMARY KEY, so leaving it out lets SQLite supply the next id.",
+        "tip": "Name the table and the three non-id columns. Country codes are text, so use single quotes.",
+        "explanation": "Insert Nora with age 27 and country CA. With the fresh practice data, SQLite assigns id 7.",
+        "example": "INSERT INTO users (name, age, country)\nVALUES ('Imani', 26, 'KE');",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "omit_id"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_insert.html"
+        ]
+      },
+      {
+        "title": "Auto Increment",
+        "text": "For an INTEGER PRIMARY KEY, SQLite can assign the id if you omit that column. This does not require the AUTOINCREMENT keyword. AUTOINCREMENT adds a stricter guarantee against reusing previously used row ids and has extra overhead.",
+        "task": "Insert Eli, age 31, country GB into users. Omit id so SQLite assigns it; do not change the table definition or existing rows.",
+        "sql": "INSERT INTO users (name, age, country) VALUES ('Eli',31,'GB');",
+        "type": "sql",
+        "concept": "For an INTEGER PRIMARY KEY, SQLite can assign the id if you omit that column. This does not require the AUTOINCREMENT keyword. AUTOINCREMENT adds a stricter guarantee against reusing previously used row ids and has extra overhead.",
+        "tip": "Omit id from both the column list and the values. The users table already has the right primary key; do not recreate it.",
+        "explanation": "Insert Eli with age 31 and country GB while omitting id; the generated id is 7 in this sandbox.",
+        "example": "INSERT INTO users (name, age, country)\nVALUES ('Imani', 26, 'KE');",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "omit_id"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_insert.html"
+        ]
+      },
+      {
+        "title": "Manual Entry",
+        "text": "A primary key may also be supplied explicitly. It must not conflict with an existing id. The reference users table contains ids 1 through 6, so id 20 is available.",
+        "task": "Insert one users row with id 20, name Ada, age 29, and country US. Leave all existing rows unchanged.",
+        "sql": "INSERT INTO users (id,name,age,country) VALUES (20,'Ada',29,'US');",
+        "type": "sql",
+        "concept": "A primary key may also be supplied explicitly. It must not conflict with an existing id. The reference users table contains ids 1 through 6, so id 20 is available.",
+        "tip": "Include id in the INSERT column list, alongside name, age, and country.",
+        "explanation": "The added row must be exactly id 20, Ada, age 29, country US.",
+        "example": "INSERT INTO users (id, name, age, country)\nVALUES (30, 'Imani', 26, 'KE');",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_insert.html"
+        ]
+      },
+      {
+        "title": "Count",
+        "text": "COUNT(*) counts records. COUNT(column) counts only records where that column is not NULL. AS gives the calculated result a readable column name. You will use aliases more extensively later.",
+        "task": "Count all users. Name the result total.",
+        "sql": "SELECT COUNT(*) AS total FROM users;",
+        "type": "sql",
+        "concept": "COUNT(*) counts records. COUNT(column) counts only records where that column is not NULL. AS gives the calculated result a readable column name. You will use aliases more extensively later.",
+        "tip": "Count rows, not non-NULL countries. Give the single output column the requested alias total.",
+        "explanation": "There are six users, including Alex whose country is NULL. The one-row result is total = 6.",
+        "example": "SELECT COUNT(country) AS known_countries\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "WHERE Clause",
+        "text": "WHERE keeps rows for which its condition is true. It appears after FROM. Equality uses =, and text values such as country codes go in single quotes. An asterisk in SELECT requests every column for each matching record.",
+        "task": "Return every users column for users whose country is US. Any row order is accepted.",
+        "sql": "SELECT * FROM users WHERE country = 'US';",
+        "type": "sql",
+        "concept": "WHERE keeps rows for which its condition is true. It appears after FROM. Equality uses =, and text values such as country codes go in single quotes. An asterisk in SELECT requests every column for each matching record.",
+        "tip": "Filter country, not name. The requested output contains every users column.",
+        "explanation": "Larry and Moe have country US, so return their complete records.",
+        "example": "SELECT *\nFROM users\nWHERE country = 'GB';",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Finding NULL Values",
+        "text": "NULL represents a missing or unknown value. Use IS NULL to find it, rather than = NULL. The text string 'NULL' is also different from an actual NULL value.",
+        "task": "Return every users column for users whose country is NULL. Any row order is accepted.",
+        "sql": "SELECT * FROM users WHERE country IS NULL;",
+        "type": "sql",
+        "concept": "NULL represents a missing or unknown value. Use IS NULL to find it, rather than = NULL. The text string 'NULL' is also different from an actual NULL value.",
+        "tip": "Look for SQL NULL in the country column. A missing value is shown as NULL in the reference data.",
+        "explanation": "Only Alex has a NULL country; return that complete users row.",
+        "example": "SELECT *\nFROM users\nWHERE country IS NOT NULL;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "DELETE",
+        "text": "DELETE FROM removes records selected by WHERE. The table definition remains. Each run uses a fresh practice database, so a deletion in this lesson will not affect later lessons.",
+        "task": "Delete only the users row with id 6. Leave all other rows and table definitions unchanged.",
+        "sql": "DELETE FROM users WHERE id = 6;",
+        "type": "sql",
+        "concept": "DELETE FROM removes records selected by WHERE. The table definition remains. Each run uses a fresh practice database, so a deletion in this lesson will not affect later lessons.",
+        "tip": "Use the primary key in the WHERE condition so only the requested record is removed.",
+        "explanation": "Delete only Alex’s row, whose id is 6. The other five user records must remain unchanged.",
+        "example": "DELETE FROM users\nWHERE id = 5;",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_delete.html"
+        ]
+      },
+      {
+        "title": "Danger of Deleting Data",
+        "text": "Without a WHERE clause, DELETE FROM targets every record in the named table. It leaves the table itself in place. In real applications, inspect the condition and use appropriate transactions and backups before deleting records.",
+        "task": "What does DELETE FROM users do?",
+        "sql": "{\"options\": [\"Drops the table definition\", \"Removes every row\", \"Deletes only one user\"], \"answer\": 1}",
+        "type": "quiz",
+        "concept": "Without a WHERE clause, DELETE FROM targets every record in the named table. It leaves the table itself in place. In real applications, inspect the condition and use appropriate transactions and backups before deleting records.",
+        "tip": "Distinguish removing rows from dropping the table definition.",
+        "explanation": "DELETE FROM users removes all users rows. DROP TABLE users would remove the table definition as well.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Update Query in SQL",
+        "text": "UPDATE changes existing rows. SET specifies the new value, and WHERE restricts the affected records. Without WHERE, all rows would be updated.",
+        "task": "Set country to CA for the users row with id 3. Leave every other value, row, and table definition unchanged.",
+        "sql": "UPDATE users SET country = 'CA' WHERE id = 3;",
+        "type": "sql",
+        "concept": "UPDATE changes existing rows. SET specifies the new value, and WHERE restricts the affected records. Without WHERE, all rows would be updated.",
+        "tip": "Filter on id = 3. Change only country, leaving Moe’s other values alone.",
+        "explanation": "Moe is user 3. Only that row’s country changes from US to CA.",
+        "example": "UPDATE users\nSET country = 'DE'\nWHERE id = 2;",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_update.html"
+        ]
+      },
+      {
+        "title": "Object-Relational Mapping (ORMs)",
+        "text": "An object-relational mapper (ORM) maps application objects and their fields to relational database tables and columns. It can generate SQL, but the database still executes queries and enforces its own constraints.",
+        "task": "What does an ORM connect?",
+        "sql": "{\"options\": [\"Application objects and relational database records\", \"A database index and a disk backup\", \"An SQL keyword and its spelling in another dialect\"], \"answer\": 0}",
+        "type": "quiz",
+        "concept": "An object-relational mapper (ORM) maps application objects and their fields to relational database tables and columns. It can generate SQL, but the database still executes queries and enforces its own constraints.",
+        "tip": "An ORM connects the representation used by application code with the representation stored in tables.",
+        "explanation": "An ORM maps application objects to relational records; it does not eliminate the database.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Query Practice – User Count",
+        "text": "WHERE filters rows before COUNT(*) counts them. The comparison >= includes the boundary value. AS total names the one output column.",
+        "task": "Count users aged 25 or older. Name the result total.",
+        "sql": "SELECT COUNT(*) AS total FROM users WHERE age >= 25;",
+        "type": "sql",
+        "concept": "WHERE filters rows before COUNT(*) counts them. The comparison >= includes the boundary value. AS total names the one output column.",
+        "tip": "Sam is exactly 25 years old and must be included.",
+        "explanation": "Larry (28), Moe (32), and Sam (25) meet the condition. The result is total = 3.",
+        "example": "SELECT COUNT(*) AS total\nFROM users\nWHERE age < 25;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Query Practice – Country Codes",
+        "text": "DISTINCT removes duplicate result rows. IS NOT NULL excludes missing countries, and ORDER BY sorts the remaining codes. ORDER BY country defaults to ascending order.",
+        "task": "Return only country: distinct, non-NULL country codes in ascending alphabetical order.",
+        "sql": "SELECT DISTINCT country FROM users WHERE country IS NOT NULL ORDER BY country;",
+        "type": "sql",
+        "concept": "DISTINCT removes duplicate result rows. IS NOT NULL excludes missing countries, and ORDER BY sorts the remaining codes. ORDER BY country defaults to ascending order.",
+        "tip": "Project only country. Filter NULL before returning distinct codes, then sort those codes ascending.",
+        "explanation": "The result contains CA, DE, GB, and US in that order, with no NULL or duplicate US.",
+        "example": "SELECT DISTINCT age\nFROM users\nORDER BY age;",
+        "validation": {
+          "kind": "select",
+          "ordered": true,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Basic Queries",
+    "lessons": [
+      {
+        "title": "Selecting columns",
+        "text": "List only the attributes you need after SELECT. This changes the result shape, not the stored table. A SELECT without WHERE includes every row in the source.",
+        "task": "Return name and age, in that column order, for every user. Any row order is accepted.",
+        "sql": "SELECT name, age FROM users;",
+        "type": "sql",
+        "concept": "List only the attributes you need after SELECT. This changes the result shape, not the stored table. A SELECT without WHERE includes every row in the source.",
+        "tip": "Return name first and age second, without id or country.",
+        "explanation": "Return each user’s name and age, in that column order.",
+        "example": "SELECT name, country\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Sorting results",
+        "text": "ORDER BY controls result order. DESC means descending and ASC means ascending. SQLite applies later sort expressions only when earlier ones tie. Without ORDER BY, SQL does not guarantee row order.",
+        "task": "Return all users columns, ordered by age DESC and then id ASC.",
+        "sql": "SELECT * FROM users ORDER BY age DESC, id;",
+        "type": "sql",
+        "concept": "ORDER BY controls result order. DESC means descending and ASC means ascending. SQLite applies later sort expressions only when earlier ones tie. Without ORDER BY, SQL does not guarantee row order.",
+        "tip": "Sort age descending. Then sort id ascending for users with the same age.",
+        "explanation": "The ages should descend: 32, 28, 25, 24, 21, 17. id is the required ascending tie-breaker.",
+        "example": "SELECT *\nFROM users\nORDER BY name ASC, id ASC;",
+        "validation": {
+          "kind": "select",
+          "ordered": true,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Limit your results",
+        "text": "ORDER BY chooses which records come first, and LIMIT caps the number returned. Without a deliberate sort, LIMIT does not mean oldest, newest, or any other meaningful ranking.",
+        "task": "Return all users columns for the two oldest users. Order by age DESC, then id ASC, and return the first two rows.",
+        "sql": "SELECT * FROM users ORDER BY age DESC, id LIMIT 2;",
+        "type": "sql",
+        "concept": "ORDER BY chooses which records come first, and LIMIT caps the number returned. Without a deliberate sort, LIMIT does not mean oldest, newest, or any other meaningful ranking.",
+        "tip": "Use the same age-descending, id-ascending order as the preceding lesson, then limit the output to two rows.",
+        "explanation": "Moe (32) and Larry (28) are the two oldest users, in that order.",
+        "example": "SELECT *\nFROM users\nORDER BY age ASC, id ASC\nLIMIT 3;",
+        "validation": {
+          "kind": "select",
+          "ordered": true,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Pattern matching",
+        "text": "LIKE compares text to a pattern. % matches zero or more characters, and _ matches exactly one character. In this SQLite sandbox, default LIKE is case insensitive for ordinary ASCII letters.",
+        "task": "Return all users columns for users whose name starts with L, using LIKE. Any row order is accepted.",
+        "sql": "SELECT * FROM users WHERE name LIKE 'L%';",
+        "type": "sql",
+        "concept": "LIKE compares text to a pattern. % matches zero or more characters, and _ matches exactly one character. In this SQLite sandbox, default LIKE is case insensitive for ordinary ASCII letters.",
+        "tip": "L% means an initial L followed by any remaining characters.",
+        "explanation": "Larry and Lena begin with L; return their complete user records.",
+        "example": "SELECT *\nFROM users\nWHERE name LIKE 'M%';",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "like"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Structuring",
+    "lessons": [
+      {
+        "title": "AND and OR",
+        "text": "AND requires both conditions to be true; OR requires at least one. AND has higher precedence than OR, so parentheses make mixed expressions easier to reason about.",
+        "task": "Return all users columns for users whose country is US and whose age is at least 25. Any row order is accepted.",
+        "sql": "SELECT * FROM users WHERE country = 'US' AND age >= 25;",
+        "type": "sql",
+        "concept": "AND requires both conditions to be true; OR requires at least one. AND has higher precedence than OR, so parentheses make mixed expressions easier to reason about.",
+        "tip": "This task requires both country US and age at least 25.",
+        "explanation": "Larry and Moe satisfy both conditions. Users from other countries are excluded even if they are old enough.",
+        "example": "SELECT *\nFROM users\nWHERE country = 'GB' OR country = 'DE';",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Aliases",
+        "text": "AS assigns a result-column alias. It labels the displayed output without renaming the stored column. You can use aliases to make reports clearer.",
+        "task": "Return name AS learner and country AS location, in that column order, for all users. Any row order is accepted.",
+        "sql": "SELECT name AS learner, country AS location FROM users;",
+        "type": "sql",
+        "concept": "AS assigns a result-column alias. It labels the displayed output without renaming the stored column. You can use aliases to make reports clearer.",
+        "tip": "Use learner for name and location for country, in that order.",
+        "explanation": "The output labels must be learner and location; the underlying values still come from name and country.",
+        "example": "SELECT name AS display_name, age AS years\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "CASE expressions",
+        "text": "CASE builds a value from conditions. SQLite uses the first matching WHEN; ELSE supplies the fallback. END finishes the expression, and AS names the result column.",
+        "task": "Return name and a computed column named band, in that order. Use CASE to return 'adult' for age >= 18 and 'junior' otherwise. Include all users; any row order is accepted.",
+        "sql": "SELECT name, CASE WHEN age >= 18 THEN 'adult' ELSE 'junior' END AS band FROM users;",
+        "type": "sql",
+        "concept": "CASE builds a value from conditions. SQLite uses the first matching WHEN; ELSE supplies the fallback. END finishes the expression, and AS names the result column.",
+        "tip": "The boundary age 18 counts as adult. Preserve each name and call the computed column band.",
+        "explanation": "Lena (17) is junior; all other practice users are adult. Return name and band only.",
+        "example": "SELECT name,\n  CASE WHEN country IS NULL THEN 'unknown'\n       ELSE country END AS display_country\nFROM users;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true,
+          "technique": "case"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Aggregations",
+    "lessons": [
+      {
+        "title": "Grouping data",
+        "text": "GROUP BY forms groups of rows with the same country. COUNT(*) counts rows in each group, including the group whose country is NULL. Choose the grouping column and the aggregate together.",
+        "task": "Return country and COUNT(*) AS total, in that order, for each country group. Include the NULL country group. Any group order is accepted.",
+        "sql": "SELECT country, COUNT(*) AS total FROM users GROUP BY country;",
+        "type": "sql",
+        "concept": "GROUP BY forms groups of rows with the same country. COUNT(*) counts rows in each group, including the group whose country is NULL. Choose the grouping column and the aggregate together.",
+        "tip": "Do not filter out NULL: this task includes the unknown-country group.",
+        "explanation": "US has two users; CA, DE, GB, and the NULL country group each have one. Return country and total.",
+        "example": "SELECT country, AVG(age) AS mean_age\nFROM users\nGROUP BY country;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Averages",
+        "text": "AVG computes the arithmetic mean of non-NULL values. NULL ages would be excluded rather than treated as zero. The practice users all have ages.",
+        "task": "Return the average of age across all users as a single column named average_age. Do not round the result.",
+        "sql": "SELECT AVG(age) AS average_age FROM users;",
+        "type": "sql",
+        "concept": "AVG computes the arithmetic mean of non-NULL values. NULL ages would be excluded rather than treated as zero. The practice users all have ages.",
+        "tip": "Average the age column; do not count users or round the answer.",
+        "explanation": "The ages sum to 147 across six users, giving average_age = 24.5.",
+        "example": "SELECT AVG(age) AS mean_us_age\nFROM users\nWHERE country = 'US';",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "HAVING",
+        "text": "WHERE filters individual rows before grouping. HAVING filters groups after aggregate functions such as COUNT(*) are calculated. Use GROUP BY country to get one group per country.",
+        "task": "Return country and COUNT(*) AS total, in that order, for country groups with at least two users. Any group order is accepted.",
+        "sql": "SELECT country, COUNT(*) AS total FROM users GROUP BY country HAVING COUNT(*) >= 2;",
+        "type": "sql",
+        "concept": "WHERE filters individual rows before grouping. HAVING filters groups after aggregate functions such as COUNT(*) are calculated. Use GROUP BY country to get one group per country.",
+        "tip": "The threshold is at least two, so use >= 2 for the grouped count.",
+        "explanation": "Only US has at least two users. Return country US with total = 2.",
+        "example": "SELECT country, COUNT(*) AS total\nFROM users\nGROUP BY country\nHAVING COUNT(*) = 1;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Subqueries",
+    "lessons": [
+      {
+        "title": "A query inside a query",
+        "text": "A scalar subquery returns a single value that an outer query can use in a comparison. AVG(age) can supply that value without hardcoding the average.",
+        "task": "Using a scalar subquery to compute AVG(age), return all users columns for users older than that average. Any row order is accepted.",
+        "sql": "SELECT * FROM users WHERE age > (SELECT AVG(age) FROM users);",
+        "type": "sql",
+        "concept": "A scalar subquery returns a single value that an outer query can use in a comparison. AVG(age) can supply that value without hardcoding the average.",
+        "tip": "Put the average-age SELECT inside parentheses on the right side of >.",
+        "explanation": "The average is 24.5, so Larry, Moe, and Sam are older than average. Compute the average from the data rather than typing 24.5.",
+        "example": "SELECT *\nFROM users\nWHERE age < (SELECT AVG(age) FROM users);",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "scalar_subquery"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "IN subqueries",
+        "text": "An IN subquery returns a set of values for the outer query to match. Here, enrollments supplies student ids for one course, and students supplies the full records.",
+        "task": "Using IN with a subquery, return all students columns for students enrolled in course_id 3. Any row order is accepted.",
+        "sql": "SELECT * FROM students WHERE id IN (SELECT student_id FROM enrollments WHERE course_id = 3);",
+        "type": "sql",
+        "concept": "An IN subquery returns a set of values for the outer query to match. Here, enrollments supplies student ids for one course, and students supplies the full records.",
+        "tip": "Return columns from students, not users. Match students.id against enrollment student_id values for course_id = 3.",
+        "explanation": "Larry, Curly, and Moe are enrolled in course 3. Return their full students rows.",
+        "example": "SELECT *\nFROM students\nWHERE id IN (\n  SELECT student_id FROM enrollments\n  WHERE course_id = 4\n);",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "in_subquery"
+        },
+        "tables": [
+          "students",
+          "enrollments"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Common table expressions",
+        "text": "WITH names a temporary query result called a common table expression (CTE). A CTE exists only for the statement that defines it; it does not create a permanent table.",
+        "task": "Define a CTE named adults that selects users aged at least 18, then return all columns from adults. Any row order is accepted.",
+        "sql": "WITH adults AS (SELECT * FROM users WHERE age >= 18) SELECT * FROM adults;",
+        "type": "sql",
+        "concept": "WITH names a temporary query result called a common table expression (CTE). A CTE exists only for the statement that defines it; it does not create a permanent table.",
+        "tip": "Define adults with WITH adults AS (...), then SELECT from adults.",
+        "explanation": "The adults CTE should filter age >= 18, and the final SELECT should read every column from that CTE.",
+        "example": "WITH juniors AS (\n  SELECT * FROM users WHERE age < 18\n)\nSELECT * FROM juniors;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "adults_cte"
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Normalization",
+    "lessons": [
+      {
+        "title": "First normal form",
+        "text": "For this enrollment design, each cell should hold one student id or one course id. Store each student–course pair as its own row rather than keeping several course ids in a single cell. This is the repeating-group problem addressed when designing a table in first normal form.",
+        "task": "Each enrollment should represent one student–course pair. Which design stores several course ids together in a single cell?",
+        "sql": "{\"options\": [\"One course_id value per enrollment row\", \"A course_ids cell containing the list 1, 2, 3\", \"One student_id value per enrollment row\"], \"answer\": 1}",
+        "type": "quiz",
+        "concept": "For this enrollment design, each cell should hold one student id or one course id. Store each student–course pair as its own row rather than keeping several course ids in a single cell. This is the repeating-group problem addressed when designing a table in first normal form.",
+        "tip": "Look for the design that stores several course ids together in one field.",
+        "explanation": "course_ids containing 1, 2, and 3 in one cell stores multiple course ids together instead of one enrollment per row.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Second and third normal forms",
+        "text": "Normalization reduces redundant facts and update problems. Second normal form removes dependencies on only part of a candidate key. Third normal form also removes transitive dependencies of non-key attributes on keys. In an enrollment identified by (student_id, course_id), a course name depends on course_id, not on the particular student.",
+        "task": "In this enrollment design, where should each course name be stored to avoid repeating it for every enrolled student?",
+        "sql": "{\"options\": [\"Repeated in every enrollment\", \"In the courses table referenced by course_id\", \"In a comma-separated list\"], \"answer\": 1}",
+        "type": "quiz",
+        "concept": "Normalization reduces redundant facts and update problems. Second normal form removes dependencies on only part of a candidate key. Third normal form also removes transitive dependencies of non-key attributes on keys. In an enrollment identified by (student_id, course_id), a course name depends on course_id, not on the particular student.",
+        "tip": "Store a fact with the entity it describes, and reference that entity by its key.",
+        "explanation": "Keep each course name once in courses, identified by course_id; enrollments should store the relationship rather than repeating the title.",
+        "tables": [
+          "courses",
+          "enrollments"
+        ],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Explore normalized data",
+        "text": "The course catalog stores each course title once. Enrollments refers to a course by id, so a course can have many enrollments without duplicating its title in every relationship row.",
+        "task": "Return every row and every column from courses. Any row order is accepted.",
+        "sql": "SELECT * FROM courses;",
+        "type": "sql",
+        "concept": "The course catalog stores each course title once. Enrollments refers to a course by id, so a course can have many enrollments without duplicating its title in every relationship row.",
+        "tip": "This task reads the catalog table itself, so it does not need a join.",
+        "explanation": "Return every row and both columns (id and name) from courses.",
+        "example": "SELECT id, name\nFROM students;",
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "courses"
+        ],
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Joins",
+    "lessons": [
+      {
+        "title": "INNER JOIN",
+        "text": "INNER JOIN combines matching records from two tables. ON gives the relationship: students.id matches enrollments.student_id. Aliases s and e shorten qualified column names such as s.name.",
+        "task": "For every enrollment, return the matching student name and enrollments.course_id, in that order, using an INNER JOIN. Any row order is accepted.",
+        "sql": "SELECT s.name, e.course_id FROM students s JOIN enrollments e ON s.id = e.student_id;",
+        "type": "sql",
+        "concept": "INNER JOIN combines matching records from two tables. ON gives the relationship: students.id matches enrollments.student_id. Aliases s and e shorten qualified column names such as s.name.",
+        "tip": "One student can produce several result rows because each enrollment is a separate match.",
+        "explanation": "Return one row per enrollment containing the matching student name and the enrollment’s course_id; Lena has no enrollment and is absent.",
+        "example": "SELECT s.name, e.course_id\nFROM students AS s\nINNER JOIN enrollments AS e\n  ON s.id = e.student_id\nWHERE e.course_id = 4;",
+        "tables": [
+          "students",
+          "enrollments"
+        ],
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "inner_join"
+        },
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "Joining three tables",
+        "text": "A junction table connects a many-to-many relationship. Join students to enrollments by student id, then enrollments to courses by course id, to show meaningful names from both ends.",
+        "task": "Join students, enrollments, and courses. Return student name AS student and course name AS course, in that order, for every enrollment. Any row order is accepted.",
+        "sql": "SELECT s.name AS student, c.name AS course FROM students s JOIN enrollments e ON s.id=e.student_id JOIN courses c ON c.id=e.course_id;",
+        "type": "sql",
+        "concept": "A junction table connects a many-to-many relationship. Join students to enrollments by student id, then enrollments to courses by course id, to show meaningful names from both ends.",
+        "tip": "Use separate ON conditions for the student and course keys. Return only the two requested names.",
+        "explanation": "There are seven enrollments, so return seven rows with the output labels student and course.",
+        "example": "SELECT s.name AS learner, c.name AS subject\nFROM students AS s\nJOIN enrollments AS e ON s.id = e.student_id\nJOIN courses AS c ON c.id = e.course_id\nWHERE c.id = 4;",
+        "tables": [
+          "students",
+          "enrollments",
+          "courses"
+        ],
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": true,
+          "technique": "three_table_join"
+        },
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      },
+      {
+        "title": "LEFT JOIN",
+        "text": "LEFT JOIN keeps every row from the left table. A left row without a matching right row still appears, with NULL in the right-side fields. Place students on the left to include students with no enrollments.",
+        "task": "Use a LEFT JOIN with students on the left. Return student name and enrollments.course_id, in that order, including students with no enrollments. Any row order is accepted.",
+        "sql": "SELECT s.name, e.course_id FROM students s LEFT JOIN enrollments e ON s.id=e.student_id;",
+        "type": "sql",
+        "concept": "LEFT JOIN keeps every row from the left table. A left row without a matching right row still appears, with NULL in the right-side fields. Place students on the left to include students with no enrollments.",
+        "tip": "An INNER JOIN would lose Lena. A WHERE filter on the right-side course_id could also remove the unmatched row.",
+        "explanation": "Return all seven enrollment matches plus Lena with a NULL course_id: eight rows in total.",
+        "example": "SELECT s.name, e.course_id\nFROM students AS s\nLEFT JOIN enrollments AS e\n  ON s.id = e.student_id\nWHERE s.id = 4;",
+        "tables": [
+          "students",
+          "enrollments"
+        ],
+        "validation": {
+          "kind": "select",
+          "ordered": false,
+          "columnNames": false,
+          "technique": "left_join"
+        },
+        "observe": "Check the number and order of output columns and the rows returned. Row order is checked only when the assignment explicitly requests sorting. Output aliases are checked only when the task explicitly names them.",
+        "references": [
+          "https://www.sqlite.org/lang_select.html"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Performance",
+    "lessons": [
+      {
+        "title": "Indexes",
+        "text": "An index stores a lookup structure for selected columns. It can speed up some filters and sorts, but also uses space and adds work to INSERT, UPDATE, and DELETE. Creating an index does not change any table rows.",
+        "task": "Create a non-unique index named idx_users_country on users(country). Leave table definitions and rows unchanged.",
+        "sql": "CREATE INDEX idx_users_country ON users(country);",
+        "type": "sql",
+        "concept": "An index stores a lookup structure for selected columns. It can speed up some filters and sorts, but also uses space and adds work to INSERT, UPDATE, and DELETE. Creating an index does not change any table rows.",
+        "tip": "Use CREATE INDEX with the requested index name, table, and column. Do not use CREATE TABLE or add a new column.",
+        "explanation": "Create idx_users_country on the existing users table’s country column; leave all records unchanged.",
+        "example": "CREATE INDEX idx_users_age\nON users(age);",
+        "validation": {
+          "kind": "mutation",
+          "ordered": false,
+          "columnNames": false
+        },
+        "tables": [
+          "users"
+        ],
+        "observe": "After Run, inspect the affected table using the Database tab, which shows the database state from that run. Submit checks the final database state; other tables and records must stay unchanged.",
+        "references": [
+          "https://www.sqlite.org/lang_createindex.html"
+        ]
+      },
+      {
+        "title": "Query plans",
+        "text": "SQLite’s EXPLAIN QUERY PLAN describes how a query will access data. SCAN indicates a scan; SEARCH indicates a targeted lookup. The displayed plan is for the query below against users, whose id is an INTEGER PRIMARY KEY. Query-plan wording can vary by SQLite version.",
+        "task": "For the query and plan shown on the left, which access method is SQLite using?",
+        "sql": "{\"options\": [\"An integer-primary-key lookup on users\", \"A scan of every users row\", \"A join between users and courses\"], \"answer\": 0}",
+        "type": "quiz",
+        "concept": "SQLite’s EXPLAIN QUERY PLAN describes how a query will access data. SCAN indicates a scan; SEARCH indicates a targeted lookup. The displayed plan is for the query below against users, whose id is an INTEGER PRIMARY KEY. Query-plan wording can vary by SQLite version.",
+        "tip": "Read SEARCH and INTEGER PRIMARY KEY in the plan rather than trying to infer the returned user’s name.",
+        "explanation": "SEARCH users USING INTEGER PRIMARY KEY (rowid=?) means SQLite can use the integer primary key to locate the row directly rather than scanning every users row.",
+        "example": "EXPLAIN QUERY PLAN\nSELECT * FROM users WHERE id = 2;",
+        "plan": "SEARCH users USING INTEGER PRIMARY KEY (rowid=?)",
+        "tables": [
+          "users"
+        ],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      },
+      {
+        "title": "Choose your index",
+        "text": "An index can help a frequent, selective lookup on a large table. Selective means the condition usually matches only a small portion of the data. An index is not automatically beneficial for every query, especially on a tiny table or for a filter matching most rows.",
+        "task": "Which is a good reason to add an index?",
+        "sql": "{\"options\": [\"A frequent selective lookup on a large table\", \"Every column must have one\", \"It makes all writes faster\"], \"answer\": 0}",
+        "type": "quiz",
+        "concept": "An index can help a frequent, selective lookup on a large table. Selective means the condition usually matches only a small portion of the data. An index is not automatically beneficial for every query, especially on a tiny table or for a filter matching most rows.",
+        "tip": "Balance faster reads against index maintenance and storage.",
+        "explanation": "A frequent selective lookup on a large table is a reasonable indexing candidate; indexes do not make every write faster.",
+        "tables": [],
+        "observe": "Use only the definitions and reference data displayed in this lesson. After submitting or opening Solution, read the explanation of the answer.",
+        "references": []
+      }
+    ]
+  }
+]
