@@ -757,6 +757,8 @@ view = new EditorView({
   extensions: [
     Prec.highest(keymap.of([
       { key: 'Mod-Enter', run: () => { runQuery(); return true; } },
+      // Control+Return also runs on a Mac, where Mod-Enter only means Command+Return.
+      { key: 'Ctrl-Enter', run: () => { runQuery(); return true; } },
       { key: 'F5', run: () => { runQuery(); return true; }, preventDefault: true },
     ])),
     basicSetup,
