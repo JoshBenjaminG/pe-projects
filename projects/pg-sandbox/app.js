@@ -772,24 +772,44 @@ function renderKeylog() {
     <div class="kl-keys">${escapeHtml(k.keys)}</div>
     <div class="kl-meta">code: ${escapeHtml(k.code)} · ${k.inEditor ? 'cursor in editor' : 'cursor NOT in editor'}</div>
     ${k.ran ? '<div class="kl-ran">▶ ran the query</div>' : k.wasRunKey ? '<div class="kl-no">did not run the query</div>' : ''}
+    ${k.note ? `<div class="kl-meta">${escapeHtml(k.note)}</div>` : ''}
   </li>`).join('');
 }
 
+// Some Macs deliver Command+Return as "Command down" followed by a plain
+// Return with no Command flag (usually a keyboard or launcher app in
+// between). Track Command ourselves so that Return still runs the query.
+let commandHeld = false;
+window.addEventListener('keydown', (e) => { if (e.key === 'Meta') commandHeld = true; }, true);
+window.addEventListener('keyup', (e) => { if (e.key === 'Meta') commandHeld = false; }, true);
+window.addEventListener('blur', () => { commandHeld = false; });
 window.addEventListener('keydown', (e) => {
-  if ($('keylog').hidden) { currentKeyEntry = null; return; }
+  const inEditor = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-editor'));
+  if (e.key === 'Enter' && commandHeld && !e.metaKey && !e.ctrlKey && inEditor) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!$('keylog').hidden) logKey(e, inEditor, true, true);
+    runQuery();
+    return;
+  }
+  if (!$('keylog').hidden) logKey(e, inEditor, false, false);
+}, true);
+
+function logKey(e, inEditor, ran, viaHeldCommand) {
   const entry = {
-    keys: describeKeys(e),
+    keys: viaHeldCommand ? '⌘ Command (held) + Return' : describeKeys(e),
     code: e.code || '(none)',
-    inEditor: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-editor')),
+    inEditor,
     wasRunKey: e.key === 'Enter' || e.key === 'F5',
-    ran: false,
+    ran,
+    note: viaHeldCommand ? 'Chrome sent Return without ⌘, so the sandbox added it back' : '',
   };
-  currentKeyEntry = entry;
+  currentKeyEntry = ran ? null : entry;
   keylogEntries.unshift(entry);
   keylogEntries.length = Math.min(keylogEntries.length, 12);
   // Draw after the editor has handled the key (and maybe marked it as a run).
   setTimeout(renderKeylog, 0);
-}, true);
+}
 
 function setKeylog(visible) {
   $('keylog').hidden = !visible;
