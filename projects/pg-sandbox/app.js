@@ -1,75 +1,95 @@
-// PostgreSQL Sandbox
-// Real PostgreSQL (PGlite, compiled to WebAssembly) running in the browser.
-// Load tables on the left, run queries on the right.
+// PostgreSQL Sandbox: a pgAdmin-style query tool.
+// Real PostgreSQL (PGlite, compiled to WebAssembly) runs in the browser.
 
-import { PRESETS } from './presets.js?v=1';
+import {
+  EditorView, basicSetup, keymap, Prec, Compartment, sql, PostgreSQL, indentWithTab,
+} from './codemirror.js?v=1';
+import { PRESETS } from './presets.js?v=2';
 
 const PGLITE_URL = 'https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.6.3/dist/index.js';
-const MAX_ROWS = 500;
+const MAX_ROWS = 1000;
+const DEFAULT_PRESET = 'vetclinic';
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  engine: $('engine'),
-  preset: $('preset'),
-  setupSql: $('setupSql'),
-  loadBtn: $('loadBtn'),
-  restoreBtn: $('restoreBtn'),
-  setupStatus: $('setupStatus'),
-  schema: $('schema'),
-  prompts: $('prompts'),
-  promptsTab: $('promptsTab'),
-  editor: $('editor'),
-  runBtn: $('runBtn'),
-  clearBtn: $('clearBtn'),
-  results: $('results'),
+  engine: $('engine'), preset: $('preset'), loadPresetBtn: $('loadPresetBtn'), resetBtn: $('resetBtn'),
+  uploadBtn: $('uploadBtn'), fileInput: $('fileInput'), pasteBtn: $('pasteBtn'), dataStatus: $('dataStatus'),
+  refreshBtn: $('refreshBtn'), tree: $('tree'), promptsBox: $('promptsBox'), prompts: $('prompts'),
+  runBtn: $('runBtn'), explainBtn: $('explainBtn'), scratchBtn: $('scratchBtn'), scratch: $('scratch'),
+  scratchText: $('scratchText'), history: $('history'), clearHistoryBtn: $('clearHistoryBtn'),
+  splitter: $('splitter'), topArea: $('topArea'), outData: $('out-data'), outExplain: $('out-explain'),
+  outMessages: $('out-messages'), statusbar: $('statusbar'), pasteDialog: $('pasteDialog'), pasteText: $('pasteText'),
 };
 
 let db = null;
 let parsers = {};
+let typeNames = new Map();
 let busy = false;
+let view = null;
+const sqlConfig = new Compartment();
+const openTables = new Set();
 
-// ---------- Saved state (per browser; never required) ----------
+// ---------- Saved state (this browser only; never required) ----------
 
 const store = {
   get(key, fallback) {
     try {
-      const raw = localStorage.getItem('pgsb.' + key);
+      const raw = localStorage.getItem('pgsb2.' + key);
       return raw === null ? fallback : JSON.parse(raw);
     } catch {
       return fallback;
     }
   },
   set(key, value) {
-    try {
-      localStorage.setItem('pgsb.' + key, JSON.stringify(value));
-    } catch {
-      /* storage unavailable: the sandbox still works, it just won't remember */
-    }
+    try { localStorage.setItem('pgsb2.' + key, JSON.stringify(value)); } catch { /* storage off: still works */ }
   },
 };
 
-let presetKey = PRESETS[store.get('preset')] ? store.get('preset') : 'bookstore';
+let presetKey = PRESETS[store.get('preset')] ? store.get('preset') : DEFAULT_PRESET;
 
-// ---------- Splitting SQL into statements (like psql does) ----------
+// ---------- Helpers ----------
 
-// Returns [{ kind: 'sql' | 'meta', text, start }]. Handles quotes,
-// dollar quotes and comments, so a ';' inside them doesn't split.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+const lineOf = (text, offset) => text.slice(0, offset).split('\n').length;
+const quoteIdent = (name) => '"' + String(name).replace(/"/g, '""') + '"';
+
+function formatValue(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (v instanceof Date) return v.toISOString();
+  if (v instanceof Uint8Array) return '\\x' + Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (Array.isArray(v)) return '{' + v.map((x) => (x === null ? 'NULL' : formatValue(x))).join(',') + '}';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+// Shows a statement's code (without comment-only lines), trimmed to 3 lines.
+function preview(text) {
+  const lines = text.split('\n').filter((l) => l.trim() && !l.trim().startsWith('--')).map((l) => l.trimEnd());
+  return lines.slice(0, 3).join('\n') + (lines.length > 3 ? '\n…' : '');
+}
+
+// Splits SQL into statements the way psql does: a ';' inside quotes,
+// dollar quotes or comments doesn't split. Lines starting with a
+// backslash (\dt, \d table) are psql meta-commands.
 function splitSql(src) {
   const items = [];
   let start = 0;
   let hasContent = false;
   let i = 0;
-
   const push = (end) => {
     if (hasContent) items.push({ kind: 'sql', text: src.slice(start, end), start });
     start = end;
     hasContent = false;
   };
-
   while (i < src.length) {
     const c = src[i];
     const next = src[i + 1];
-
     if (c === '-' && next === '-') {
       const nl = src.indexOf('\n', i);
       i = nl === -1 ? src.length : nl + 1;
@@ -93,7 +113,7 @@ function splitSql(src) {
       i++;
       while (i < src.length) {
         if (src[i] === c) {
-          if (src[i + 1] === c) { i += 2; continue; } // doubled quote = escaped
+          if (src[i + 1] === c) { i += 2; continue; }
           break;
         }
         i++;
@@ -110,11 +130,7 @@ function splitSql(src) {
         continue;
       }
     }
-    if (c === ';') {
-      push(i + 1);
-      i++;
-      continue;
-    }
+    if (c === ';') { push(i + 1); i++; continue; }
     if (!/\s/.test(c)) hasContent = true;
     i++;
   }
@@ -122,157 +138,128 @@ function splitSql(src) {
   return items;
 }
 
-// ---------- Formatting ----------
-
-const NUMERIC_TYPES = new Set([20, 21, 23, 26, 700, 701, 1700]);
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (ch) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
-  ));
-}
-
-function formatValue(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v === 'boolean') return v ? 't' : 'f';
-  if (v instanceof Date) return v.toISOString();
-  if (v instanceof Uint8Array) {
-    return '\\x' + Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  if (Array.isArray(v)) {
-    return '{' + v.map((x) => (x === null ? 'NULL' : formatValue(x))).join(',') + '}';
-  }
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
-}
-
-function lineOf(text, offset) {
-  return text.slice(0, offset).split('\n').length;
-}
-
-// Shows a statement's code (without comment-only lines) above its result.
-function statementPreview(sql) {
-  const lines = sql
-    .split('\n')
-    .filter((l) => l.trim() && !l.trim().startsWith('--'))
-    .map((l) => l.replace(/\s+$/, ''));
-  const shown = lines.slice(0, 3).join('\n');
-  return lines.length > 3 ? shown + '\n…' : shown;
-}
-
-function renderTable(fields, rows) {
-  const shown = rows.slice(0, MAX_ROWS);
-  const head = fields.map((f) => `<th>${escapeHtml(f.name)}</th>`).join('');
-  const body = shown.map((row) => {
-    const cells = fields.map((f, idx) => {
-      // Array rows keep duplicate column names apart (e.g. two "id" columns after a join).
-      const val = formatValue(Array.isArray(row) ? row[idx] : row[f.name]);
-      if (val === null) return '<td class="null">NULL</td>';
-      const cls = NUMERIC_TYPES.has(f.dataTypeID) ? ' class="num"' : '';
-      return `<td${cls}>${escapeHtml(val)}</td>`;
-    }).join('');
-    return `<tr>${cells}</tr>`;
-  }).join('');
-  const count = rows.length === 1 ? '(1 row)' : `(${rows.length} rows)`;
-  const capped = rows.length > MAX_ROWS ? ` · showing the first ${MAX_ROWS}` : '';
-  return `<div class="tablewrap"><table class="grid"><thead><tr>${head}</tr></thead>` +
-    `<tbody>${body}</tbody></table></div><div class="meta">${count}${capped}</div>`;
-}
-
 // The tag psql prints after a statement, e.g. "INSERT 0 1" or "ALTER TABLE".
-function commandTag(result, sql) {
+function commandTag(result, text) {
   const cmd = result.command || 'OK';
   const n = result.affectedRows ?? 0;
+  if (cmd === 'SELECT') return `SELECT ${result.rows ? result.rows.length : 0}`;
   if (cmd === 'INSERT') return `INSERT 0 ${n}`;
   if (['UPDATE', 'DELETE', 'MERGE', 'COPY'].includes(cmd)) return `${cmd} ${n}`;
   if (['CREATE', 'ALTER', 'DROP'].includes(cmd)) {
-    const code = sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const code = text.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
     const m = code.match(/^\s*(create|alter|drop)\s+(?:or\s+replace\s+|unique\s+|temp(?:orary)?\s+)*(materialized\s+view|\w+)/i);
     if (m) return `${m[1]} ${m[2]}`.toUpperCase().replace(/\s+/g, ' ');
   }
   return cmd;
 }
 
-function renderError(err, sourceText, stmtStart) {
-  let html = `<b>ERROR:</b>  ${escapeHtml(err.message || String(err))}`;
-  if (err.detail) html += `\n<b>DETAIL:</b>  ${escapeHtml(err.detail)}`;
-  if (err.hint) html += `\n<b>HINT:</b>  ${escapeHtml(err.hint)}`;
-  if (err.position && sourceText !== undefined) {
-    const line = lineOf(sourceText, stmtStart + Number(err.position) - 1);
-    html += `\n(on line ${line} of what you ran)`;
+const typeName = (oid) => typeNames.get(oid) || '';
+const NUMERIC_OIDS = new Set([20, 21, 23, 26, 700, 701, 1700]);
+
+function renderGrid(fields, rows) {
+  const shown = rows.slice(0, MAX_ROWS);
+  const head = '<th class="rownum"></th>' + fields.map((f) =>
+    `<th>${escapeHtml(f.name)}<span class="ctype">${escapeHtml(typeName(f.dataTypeID))}</span></th>`).join('');
+  const body = shown.map((row, r) => {
+    const cells = fields.map((f, idx) => {
+      const val = formatValue(Array.isArray(row) ? row[idx] : row[f.name]);
+      if (val === null) return '<td class="null">[null]</td>';
+      return `<td${NUMERIC_OIDS.has(f.dataTypeID) ? ' class="num"' : ''} title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
+    }).join('');
+    return `<tr><td class="rownum">${r + 1}</td>${cells}</tr>`;
+  }).join('');
+  return `<table class="grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function errorText(err, fullText, stmtOffset) {
+  let t = `ERROR:  ${err.message || String(err)}`;
+  if (err.detail) t += `\nDETAIL:  ${err.detail}`;
+  if (err.hint) t += `\nHINT:  ${err.hint}`;
+  if (err.position && fullText !== undefined) {
+    t += `\nLINE ${lineOf(fullText, stmtOffset + Number(err.position) - 1)}`;
   }
-  return `<div class="error">${html}</div>`;
+  return t;
+}
+
+// ---------- Tabs, status ----------
+
+function showTop(name) {
+  document.querySelectorAll('[data-top]').forEach((b) => b.classList.toggle('on', b.dataset.top === name));
+  $('pane-editor').hidden = name !== 'editor';
+  $('pane-history').hidden = name !== 'history';
+  if (name === 'history') renderHistory();
+  if (name === 'editor' && view) view.focus();
+}
+
+function showBottom(name) {
+  document.querySelectorAll('[data-bottom]').forEach((b) => b.classList.toggle('on', b.dataset.bottom === name));
+  els.outData.hidden = name !== 'data';
+  els.outExplain.hidden = name !== 'explain';
+  els.outMessages.hidden = name !== 'messages';
+}
+
+function setStatus(text) { els.statusbar.textContent = text; }
+
+function setDataStatus(text, kind = '') {
+  els.dataStatus.className = 'status' + (kind ? ' ' + kind : '');
+  els.dataStatus.textContent = text;
+}
+
+function setBusy(on) {
+  busy = on;
+  const disabled = !db || busy;
+  [els.runBtn, els.explainBtn, els.loadPresetBtn, els.resetBtn, els.uploadBtn, els.pasteBtn].forEach((b) => { b.disabled = disabled; });
+  els.runBtn.textContent = busy ? 'Running…' : '▶ Run';
 }
 
 // ---------- psql-style backslash commands ----------
 
 async function runMeta(cmd) {
   const [name, ...args] = cmd.split(/\s+/);
-  const target = args.join(' ').replace(/;$/, '');
+  const target = args.join(' ').replace(/;$/, '').replace(/^"|"$/g, '');
 
   if (name === '\\dt' || name === '\\dt+') {
-    const r = await db.query(`
-      SELECT 'public' AS "Schema", tablename AS "Name", 'table' AS "Type"
+    const r = await db.query(`SELECT 'public' AS "Schema", tablename AS "Name", 'table' AS "Type"
       FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`);
-    return { title: 'List of tables', results: [r], emptyText: 'Did not find any tables.' };
+    return { title: 'List of tables', result: r };
   }
-
   if (name === '\\ds') {
-    const r = await db.query(`
-      SELECT 'public' AS "Schema", sequencename AS "Name", 'sequence' AS "Type"
+    const r = await db.query(`SELECT 'public' AS "Schema", sequencename AS "Name", 'sequence' AS "Type"
       FROM pg_sequences WHERE schemaname = 'public' ORDER BY sequencename`);
-    return { title: 'List of sequences', results: [r], emptyText: 'Did not find any sequences.' };
+    return { title: 'List of sequences', result: r };
   }
-
   if ((name === '\\d' || name === '\\d+') && !target) {
-    const r = await db.query(`
-      SELECT 'public' AS "Schema", c.relname AS "Name",
-        CASE c.relkind WHEN 'r' THEN 'table' WHEN 'S' THEN 'sequence' WHEN 'v' THEN 'view'
-          WHEN 'm' THEN 'materialized view' END AS "Type"
+    const r = await db.query(`SELECT 'public' AS "Schema", c.relname AS "Name",
+        CASE c.relkind WHEN 'r' THEN 'table' WHEN 'S' THEN 'sequence' WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view' END AS "Type"
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'S', 'v', 'm')
-      ORDER BY c.relname`);
-    return { title: 'List of relations', results: [r], emptyText: 'Did not find any relations.' };
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'S', 'v', 'm') ORDER BY c.relname`);
+    return { title: 'List of relations', result: r };
   }
-
   if (name === '\\d' || name === '\\d+') {
-    const rel = await db.query(
-      `SELECT c.oid, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname = 'public' AND c.relname = $1`, [target.replace(/^"|"$/g, '')]);
-    if (!rel.rows.length) {
-      return { text: `Did not find any relation named "${target}".` };
-    }
+    const rel = await db.query(`SELECT c.oid, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = $1`, [target]);
+    if (!rel.rows.length) return { text: `Did not find any relation named "${target}".` };
     const { oid, relkind } = rel.rows[0];
-
     if (relkind === 'S') {
-      const r = await db.query(`
-        SELECT data_type AS "Type", start_value AS "Start", min_value AS "Minimum",
+      const r = await db.query(`SELECT data_type AS "Type", start_value AS "Start", min_value AS "Minimum",
           max_value AS "Maximum", increment_by AS "Increment", last_value AS "Last value"
         FROM pg_sequences WHERE schemaname = 'public' AND sequencename = $1`, [target]);
-      return { title: `Sequence "public.${target}"`, results: [r] };
+      return { title: `Sequence "public.${target}"`, result: r };
     }
-
-    const cols = await db.query(`
-      SELECT a.attname AS "Column", format_type(a.atttypid, a.atttypmod) AS "Type",
+    const cols = await db.query(`SELECT a.attname AS "Column", format_type(a.atttypid, a.atttypmod) AS "Type",
         CASE WHEN a.attnotnull THEN 'not null' ELSE '' END AS "Nullable",
         COALESCE(pg_get_expr(d.adbin, d.adrelid), '') AS "Default"
-      FROM pg_attribute a
-      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-      WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped
-      ORDER BY a.attnum`, [oid]);
-    const cons = await db.query(`
-      SELECT contype, conname, pg_get_constraintdef(oid) AS def
+      FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+      WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`, [oid]);
+    const cons = await db.query(`SELECT contype, conname, pg_get_constraintdef(oid) AS def
       FROM pg_constraint WHERE conrelid = $1 AND contype <> 'n'
       ORDER BY CASE contype WHEN 'p' THEN 1 WHEN 'u' THEN 2 WHEN 'c' THEN 3 ELSE 4 END, conname`, [oid]);
-    const refs = await db.query(`
-      SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
+    const refs = await db.query(`SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
       FROM pg_constraint WHERE confrelid = $1 AND contype = 'f' ORDER BY 1, 2`, [oid]);
-
     const groups = [
       ['Indexes / keys', cons.rows.filter((c) => c.contype === 'p' || c.contype === 'u')],
       ['Check constraints', cons.rows.filter((c) => c.contype === 'c')],
       ['Foreign-key constraints', cons.rows.filter((c) => c.contype === 'f')],
-      ['Other constraints', cons.rows.filter((c) => !'pucf'.includes(c.contype))],
     ];
     const footer = [];
     for (const [label, list] of groups) {
@@ -284,212 +271,412 @@ async function runMeta(cmd) {
       footer.push('Referenced by:');
       refs.rows.forEach((r) => footer.push(`    TABLE "${r.tbl}" CONSTRAINT "${r.conname}" ${r.def}`));
     }
-    const kind = relkind === 'v' ? 'View' : 'Table';
-    return { title: `${kind} "public.${target}"`, results: [cols], footer: footer.join('\n') };
+    return { title: `Table "public.${target}"`, result: cols, text: footer.join('\n') };
   }
-
-  if (name === '\\?' || name === '\\h' || name === '\\help') {
-    return { text: 'Supported here:\n  \\dt        list tables\n  \\ds        list sequences\n  \\d         list tables, views and sequences\n  \\d NAME    describe a table or sequence' };
-  }
-
-  return { text: `${name} isn't available in this sandbox. Try \\dt, \\ds, \\d or \\d NAME.` };
+  return { text: 'Supported here:\n  \\dt        list tables\n  \\ds        list sequences\n  \\d         list tables, views and sequences\n  \\d NAME    describe a table or sequence' };
 }
 
-// ---------- Database ----------
+// ---------- Running queries ----------
 
-async function startDatabase() {
-  try {
-    const mod = await import(PGLITE_URL);
-    const keep = (v) => v;
-    const t = mod.types;
-    parsers = {
-      [t.DATE]: keep, [t.TIMESTAMP]: keep, [t.TIMESTAMPTZ]: keep,
-      [t.TIME]: keep, [t.TIMETZ]: keep, [t.INT8]: keep,
-    };
-    db = await mod.PGlite.create();
-    const v = await db.query('SHOW server_version');
-    const version = String(v.rows[0]?.server_version || '').split(' ')[0];
-    els.engine.textContent = `PostgreSQL ${version} · running in your browser`;
-    return true;
-  } catch (err) {
-    els.engine.textContent = 'PostgreSQL could not start';
-    els.results.innerHTML = `<div class="error"><b>Couldn't start PostgreSQL.</b>\n` +
-      `${escapeHtml(err.message || String(err))}\n\nCheck your connection and reload the page.</div>`;
-    return false;
-  }
+function editorSelectionOrAll() {
+  const sel = view.state.selection.main;
+  if (!sel.empty) return { text: view.state.sliceDoc(sel.from, sel.to), offset: sel.from };
+  return { text: view.state.doc.toString(), offset: 0 };
 }
 
-async function loadSetup() {
+async function runQuery() {
   if (!db || busy) return;
-  busy = true;
-  setButtons();
-  const sql = els.setupSql.value;
-  store.set('setup.' + presetKey, sql);
-  els.setupStatus.className = 'status';
-  els.setupStatus.textContent = 'Loading…';
-
-  try {
-    await db.exec('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
-    let count = 0;
-    for (const item of splitSql(sql)) {
-      if (item.kind === 'meta') continue;
-      try {
-        await db.exec(item.text, { parsers });
-        count++;
-      } catch (err) {
-        const line = lineOf(sql, item.start + (Number(err.position) || 1) - 1);
-        els.setupStatus.className = 'status err';
-        els.setupStatus.textContent =
-          `Stopped at line ${line}: ${err.message}${err.detail ? ' (' + err.detail + ')' : ''}`;
-        await refreshSchema();
-        return;
-      }
-    }
-    els.setupStatus.className = 'status ok';
-    els.setupStatus.textContent = `Database ready: ran ${count} statement${count === 1 ? '' : 's'}.`;
-    await refreshSchema();
-  } finally {
-    busy = false;
-    setButtons();
-  }
-}
-
-async function runEditor() {
-  if (!db || busy) return;
-  const ed = els.editor;
-  const hasSelection = ed.selectionEnd > ed.selectionStart;
-  const offset = hasSelection ? ed.selectionStart : 0;
-  const text = hasSelection ? ed.value.slice(ed.selectionStart, ed.selectionEnd) : ed.value;
+  const { text, offset } = editorSelectionOrAll();
+  const fullText = view.state.doc.toString();
   const items = splitSql(text);
-
   if (!items.length) {
-    els.results.innerHTML = '<div class="empty">Nothing to run. Write a query first.</div>';
+    els.outMessages.innerHTML = '<div class="empty">Nothing to run. Write a query first.</div>';
+    showBottom('messages');
     return;
   }
 
-  busy = true;
-  setButtons();
-  const blocks = [];
-  const fullText = ed.value;
-  const label = items.length > 1;
-  let changedSchema = false;
+  setBusy(true);
+  const messages = [];
+  let lastResult = null;
+  let hadError = false;
+  let changed = false;
+  const t0 = performance.now();
 
   for (const item of items) {
-    const head = label ? `<div class="stmt">${escapeHtml(item.kind === 'meta' ? item.text : statementPreview(item.text))}</div>` : '';
+    const label = items.length > 1 ? `<span class="stmt">${escapeHtml(item.kind === 'meta' ? item.text : preview(item.text))}</span>` : '';
+    const s0 = performance.now();
     try {
       if (item.kind === 'meta') {
         const out = await runMeta(item.text);
-        let html = head;
-        if (out.title) html += `<div class="meta"><b>${escapeHtml(out.title)}</b></div>`;
-        for (const r of out.results || []) {
-          html += r.rows.length || !out.emptyText ? renderTable(r.fields, r.rows) : `<div class="meta">${escapeHtml(out.emptyText)}</div>`;
-        }
-        if (out.footer) html += `<div class="stmt">${escapeHtml(out.footer)}</div>`;
-        if (out.text) html += `<div class="stmt">${escapeHtml(out.text)}</div>`;
-        blocks.push(`<div class="block">${html}</div>`);
+        if (out.result) lastResult = { fields: out.result.fields, rows: out.result.rows, title: out.title };
+        const extra = out.text ? '\n' + out.text : '';
+        messages.push(`<div class="msg ok">${label}${escapeHtml(out.title || '')}${escapeHtml(extra)}</div>`);
         continue;
       }
-
       const results = await db.exec(item.text, { parsers, rowMode: 'array' });
-      let html = head;
+      const ms = Math.max(1, Math.round(performance.now() - s0));
       for (const r of results) {
-        if (r.fields && r.fields.length) {
-          html += renderTable(r.fields, r.rows);
-          if (r.command && r.command !== 'SELECT') html += `<div class="tag">${escapeHtml(commandTag(r, item.text))}</div>`;
-        } else {
-          html += `<div class="tag">${escapeHtml(commandTag(r, item.text))}</div>`;
-        }
-        if (r.command && r.command !== 'SELECT') changedSchema = true;
+        if (r.fields && r.fields.length) lastResult = { fields: r.fields, rows: r.rows };
+        if (r.command && r.command !== 'SELECT') changed = true;
+        messages.push(`<div class="msg ok">${label}<span class="tag">${escapeHtml(commandTag(r, item.text))}</span>\n\nQuery returned successfully in ${ms} msec.</div>`);
       }
-      blocks.push(`<div class="block">${html}</div>`);
     } catch (err) {
-      blocks.push(`<div class="block">${head}${renderError(err, fullText, offset + item.start)}</div>`);
+      hadError = true;
+      messages.push(`<div class="msg err">${label}${escapeHtml(errorText(err, fullText, offset + item.start))}</div>`);
     }
   }
 
-  els.results.innerHTML = blocks.join('');
-  els.results.scrollTop = 0;
-  busy = false;
-  setButtons();
-  if (changedSchema) await refreshSchema();
+  const total = Math.max(1, Math.round(performance.now() - t0));
+  els.outMessages.innerHTML = messages.join('');
+
+  if (lastResult) {
+    els.outData.innerHTML = renderGrid(lastResult.fields, lastResult.rows);
+    const capped = lastResult.rows.length > MAX_ROWS ? ` (showing the first ${MAX_ROWS})` : '';
+    setStatus(`Total rows: ${lastResult.rows.length}${capped} · Query complete in ${total} msec${hadError ? ' · with errors, see Messages' : ''}`);
+  } else {
+    els.outData.innerHTML = '<div class="empty">No data output. The query didn\'t return any rows to show. See Messages.</div>';
+    setStatus(`Query complete in ${total} msec${hadError ? ' · with errors, see Messages' : ''}`);
+  }
+  showBottom(hadError ? 'messages' : lastResult ? 'data' : 'messages');
+
+  addHistory(text.trim(), !hadError, total);
+  setBusy(false);
+  if (changed) await refreshTree();
 }
 
-// ---------- Schema panel ----------
+async function runExplain() {
+  if (!db || busy) return;
+  const { text } = editorSelectionOrAll();
+  const target = splitSql(text).filter((i) => i.kind === 'sql').pop();
+  if (!target) {
+    els.outExplain.innerHTML = '<div class="empty">Nothing to explain. Write a query first.</div>';
+    showBottom('explain');
+    return;
+  }
+  setBusy(true);
+  const stmt = target.text.trim().replace(/;\s*$/, '');
+  try {
+    const r = await db.query('EXPLAIN ' + stmt);
+    const plan = r.rows.map((row) => Object.values(row)[0]).join('\n');
+    els.outExplain.innerHTML = `<div class="msg"><span class="stmt">${escapeHtml(preview(stmt))}</span></div><pre class="plan">${escapeHtml(plan)}</pre>`;
+  } catch (err) {
+    els.outExplain.innerHTML = `<div class="msg err">${escapeHtml(errorText(err))}</div>`;
+  }
+  showBottom('explain');
+  setBusy(false);
+}
 
-async function refreshSchema() {
+// ---------- Query history ----------
+
+function addHistory(text, ok, ms) {
+  if (!text) return;
+  const list = store.get('history', []);
+  list.unshift({ sql: text, ok, ms, at: Date.now() });
+  store.set('history', list.slice(0, 100));
+  if (!$('pane-history').hidden) renderHistory();
+}
+
+function renderHistory() {
+  const list = store.get('history', []);
+  if (!list.length) {
+    els.history.innerHTML = '<li class="empty">No queries yet.</li>';
+    return;
+  }
+  els.history.innerHTML = list.map((h, i) => {
+    const when = new Date(h.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `<li><button data-i="${i}"><span class="hmeta${h.ok ? '' : ' err'}">${escapeHtml(when)} · ${h.ok ? 'success' : 'error'} · ${h.ms} msec</span><code>${escapeHtml(h.sql)}</code></button></li>`;
+  }).join('');
+}
+
+els.history.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-i]');
+  if (!btn) return;
+  const h = store.get('history', [])[Number(btn.dataset.i)];
+  if (!h) return;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: h.sql } });
+  showTop('editor');
+});
+
+els.clearHistoryBtn.addEventListener('click', () => {
+  store.set('history', []);
+  renderHistory();
+});
+
+// ---------- Schema tree ----------
+
+async function refreshTree() {
   if (!db) return;
   const cols = await db.query(`
-    SELECT c.relname AS tbl, a.attname AS col, format_type(a.atttypid, a.atttypmod) AS type,
-      a.attnotnull AS notnull, pg_get_expr(d.adbin, d.adrelid) AS def
+    SELECT c.relname AS tbl, a.attname AS col, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS notnull,
+      EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey::int2[])) AS pk,
+      (SELECT f.confrelid::regclass::text FROM pg_constraint f
+        WHERE f.conrelid = c.oid AND f.contype = 'f' AND a.attnum = ANY (f.conkey) LIMIT 1) AS fk
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-    LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
     WHERE n.nspname = 'public' AND c.relkind = 'r'
     ORDER BY c.relname, a.attnum`);
-  const cons = await db.query(`
-    SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
-    FROM pg_constraint
-    WHERE connamespace = 'public'::regnamespace AND contype <> 'n' AND conrelid <> 0
-    ORDER BY 1, CASE contype WHEN 'p' THEN 1 WHEN 'u' THEN 2 WHEN 'c' THEN 3 ELSE 4 END, 2`);
-  const seqs = await db.query(`
-    SELECT sequencename AS name FROM pg_sequences WHERE schemaname = 'public' ORDER BY 1`);
-  const counts = {};
   const tables = [...new Set(cols.rows.map((r) => r.tbl))];
+  const counts = {};
   for (const t of tables) {
     try {
-      const r = await db.query(`SELECT count(*)::int AS n FROM "${t.replace(/"/g, '""')}"`);
-      counts[t] = r.rows[0].n;
+      counts[t] = (await db.query(`SELECT count(*)::int AS n FROM ${quoteIdent(t)}`)).rows[0].n;
     } catch {
       counts[t] = '?';
     }
   }
 
+  // Table and column names feed the editor's autocomplete.
+  const schema = {};
+  for (const r of cols.rows) (schema[r.tbl] ||= []).push(r.col);
+  view.dispatch({ effects: sqlConfig.reconfigure(sql({ dialect: PostgreSQL, schema })) });
+
   if (!tables.length) {
-    els.schema.innerHTML = '<div class="empty">No tables yet. Load some on the Setup tab, or create one in the editor.</div>';
+    els.tree.innerHTML = '<div class="empty">No tables yet. Load a sample, upload a file, or run CREATE TABLE.</div>';
     return;
   }
-
-  const html = tables.map((t) => {
-    const rows = cols.rows.filter((r) => r.tbl === t).map((r) => {
-      const extra = [r.notnull ? 'not null' : '', r.def ? 'default ' + r.def : ''].filter(Boolean).join(' · ');
-      return `<tr><td>${escapeHtml(r.col)}</td><td>${escapeHtml(r.type)}</td><td>${escapeHtml(extra)}</td></tr>`;
+  els.tree.innerHTML = tables.map((t) => {
+    const items = cols.rows.filter((r) => r.tbl === t).map((r) => {
+      const keys = (r.pk ? '<span class="key">PK</span>' : '') + (r.fk ? `<span class="key fk">FK → ${escapeHtml(r.fk)}</span>` : '');
+      return `<li><span>${escapeHtml(r.col)}</span><span class="ctype">${escapeHtml(r.type)}${r.notnull && !r.pk ? ' not null' : ''}</span>${keys}</li>`;
     }).join('');
-    const tc = cons.rows.filter((c) => c.tbl === t)
-      .map((c) => `<li><b>${escapeHtml(c.conname)}</b> ${escapeHtml(c.def)}</li>`).join('');
     const n = counts[t];
-    return `<div class="tablecard"><h3>${escapeHtml(t)}<span>${n} row${n === 1 ? '' : 's'}</span></h3>` +
-      `<table class="cols">${rows}</table>${tc ? `<ul class="cons">${tc}</ul>` : ''}</div>`;
+    return `<details data-table="${escapeHtml(t)}"${openTables.has(t) ? ' open' : ''}>
+      <summary><span class="tname">${escapeHtml(t)}</span><button class="select-link" data-select="${escapeHtml(t)}" title="Run SELECT * on this table">SELECT *</button><span class="tcount">${n} row${n === 1 ? '' : 's'}</span></summary>
+      <ul>${items}</ul></details>`;
   }).join('');
-
-  const seqHtml = seqs.rows.length
-    ? `<div class="label">Sequences</div><div class="seqs">${seqs.rows.map((s) => escapeHtml(s.name)).join('<br>')}</div>`
-    : '';
-  els.schema.innerHTML = html + seqHtml;
 }
 
-// ---------- Prompts panel ----------
+els.tree.addEventListener('toggle', (e) => {
+  const d = e.target.closest('details[data-table]');
+  if (!d) return;
+  if (d.open) openTables.add(d.dataset.table); else openTables.delete(d.dataset.table);
+}, true);
+
+els.tree.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-select]');
+  if (!btn) return;
+  e.preventDefault();
+  const q = `SELECT * FROM ${btn.dataset.select};`;
+  const doc = view.state.doc;
+  const sep = doc.length && !doc.toString().endsWith('\n') ? '\n\n' : doc.length ? '\n' : '';
+  const from = doc.length + sep.length;
+  view.dispatch({ changes: { from: doc.length, insert: sep + q }, selection: { anchor: from, head: from + q.length }, scrollIntoView: true });
+  showTop('editor');
+  await runQuery();
+});
+
+els.refreshBtn.addEventListener('click', refreshTree);
+
+// ---------- Loading data ----------
+
+async function wipeDatabase() {
+  await db.exec('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+}
+
+// Runs a script statement by statement; stops at the first error.
+async function runScript(script) {
+  let count = 0;
+  for (const item of splitSql(script)) {
+    if (item.kind === 'meta') continue;
+    try {
+      await db.exec(item.text, { parsers });
+      count++;
+    } catch (err) {
+      const line = lineOf(script, item.start + (Number(err.position) || 1) - 1);
+      return { ok: false, count, message: `Stopped at line ${line}: ${err.message}${err.detail ? ' (' + err.detail + ')' : ''}` };
+    }
+  }
+  return { ok: true, count };
+}
+
+function appendSetup(script) {
+  const current = store.get('setupScript', '');
+  store.set('setupScript', current ? current.trimEnd() + '\n\n' + script : script);
+}
+
+async function loadPreset(key, { keepEditor = false } = {}) {
+  setBusy(true);
+  presetKey = key;
+  store.set('preset', key);
+  const preset = PRESETS[key];
+  await wipeDatabase();
+  const r = await runScript(preset.setup);
+  store.set('setupScript', preset.setup);
+  if (r.ok) setDataStatus(`Loaded "${preset.name}".`, 'ok');
+  else setDataStatus(r.message, 'err');
+  renderPrompts();
+  if (!keepEditor) {
+    const current = view.state.doc.toString().trim();
+    const isStarter = !current || Object.values(PRESETS).some((p) => p.starter.trim() === current);
+    if (isStarter) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: preset.starter } });
+  }
+  await refreshTree();
+  setBusy(false);
+}
+
+async function addScript(script, label) {
+  setBusy(true);
+  const r = await runScript(script);
+  if (r.count > 0 || r.ok) appendSetup(script);
+  if (r.ok) setDataStatus(`${label}: ran ${r.count} statement${r.count === 1 ? '' : 's'}.`, 'ok');
+  else setDataStatus(`${label}: ${r.message}`, 'err');
+  await refreshTree();
+  setBusy(false);
+  return r.ok;
+}
+
+els.loadPresetBtn.addEventListener('click', () => loadPreset(els.preset.value));
+
+els.resetBtn.addEventListener('click', async () => {
+  setBusy(true);
+  await wipeDatabase();
+  store.set('setupScript', '');
+  store.set('preset', 'blank');
+  presetKey = 'blank';
+  els.preset.value = 'blank';
+  renderPrompts();
+  setDataStatus('Database emptied.', 'ok');
+  await refreshTree();
+  setBusy(false);
+});
+
+// ---------- CSV import ----------
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false;
+      } else field += c;
+      continue;
+    }
+    if (c === '"') inQuotes = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some((v) => v !== '')) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((v) => v !== '')) rows.push(row);
+  return rows;
+}
+
+function toIdent(raw, fallback) {
+  let s = String(raw).trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!s) s = fallback;
+  if (/^[0-9]/.test(s)) s = 'c_' + s;
+  return s;
+}
+
+function inferType(values) {
+  const vals = values.filter((v) => v !== '');
+  if (!vals.length) return 'text';
+  const all = (re) => vals.every((v) => re.test(v));
+  if (all(/^-?\d+$/)) return vals.every((v) => Math.abs(Number(v)) < 2147483647) ? 'integer' : 'bigint';
+  if (all(/^-?(\d+\.\d*|\.\d+|\d+)$/)) return 'numeric';
+  if (all(/^\d{4}-\d{2}-\d{2}$/)) return 'date';
+  if (all(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/)) return 'timestamp';
+  if (all(/^(true|false)$/i)) return 'boolean';
+  return 'text';
+}
+
+function csvToSql(text, fileName) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  if (rows.length < 1) throw new Error('The file is empty.');
+  const table = toIdent(fileName.replace(/\.[^.]+$/, ''), 'imported');
+  const seen = new Map();
+  const cols = rows[0].map((h, i) => {
+    let name = toIdent(h, 'column_' + (i + 1));
+    const n = (seen.get(name) || 0) + 1;
+    seen.set(name, n);
+    if (n > 1) name += '_' + n;
+    return name;
+  });
+  const data = rows.slice(1);
+  const types = cols.map((_, i) => inferType(data.map((r) => r[i] ?? '')));
+  const literal = (v, type) => {
+    if (v === undefined || v === '') return 'NULL';
+    if (['integer', 'bigint', 'numeric'].includes(type)) return v;
+    if (type === 'boolean') return v.toLowerCase();
+    return "'" + v.replace(/'/g, "''") + "'";
+  };
+  let out = `DROP TABLE IF EXISTS ${quoteIdent(table)} CASCADE;\n`;
+  out += `CREATE TABLE ${quoteIdent(table)} (\n${cols.map((c, i) => `  ${quoteIdent(c)} ${types[i]}`).join(',\n')}\n);\n`;
+  for (let i = 0; i < data.length; i += 500) {
+    const chunk = data.slice(i, i + 500);
+    out += `INSERT INTO ${quoteIdent(table)} (${cols.map(quoteIdent).join(', ')}) VALUES\n`;
+    out += chunk.map((r) => '  (' + cols.map((_, j) => literal(r[j], types[j])).join(', ') + ')').join(',\n') + ';\n';
+  }
+  return { table, sql: out, rowCount: data.length, columns: cols.length };
+}
+
+els.uploadBtn.addEventListener('click', () => els.fileInput.click());
+
+els.fileInput.addEventListener('change', async () => {
+  for (const file of els.fileInput.files) {
+    const text = await file.text();
+    if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {
+      try {
+        const { table, sql: script, rowCount, columns } = csvToSql(text, file.name);
+        const ok = await addScript(script, file.name);
+        if (ok) setDataStatus(`${file.name}: created table "${table}" with ${columns} columns and ${rowCount} rows.`, 'ok');
+      } catch (err) {
+        setDataStatus(`${file.name}: ${err.message}`, 'err');
+      }
+    } else {
+      await addScript(text, file.name);
+    }
+  }
+  els.fileInput.value = '';
+});
+
+els.pasteBtn.addEventListener('click', () => {
+  els.pasteText.value = '';
+  els.pasteDialog.showModal();
+  els.pasteText.focus();
+});
+
+els.pasteDialog.addEventListener('close', async () => {
+  const action = els.pasteDialog.returnValue;
+  const script = els.pasteText.value;
+  if (!script.trim() || (action !== 'add' && action !== 'replace')) return;
+  if (action === 'replace') {
+    setBusy(true);
+    await wipeDatabase();
+    store.set('setupScript', '');
+    store.set('preset', 'blank');
+    presetKey = 'blank';
+    els.preset.value = 'blank';
+    renderPrompts();
+    setBusy(false);
+  }
+  await addScript(script, 'Pasted SQL');
+});
+
+// ---------- Practice prompts ----------
 
 function renderPrompts() {
-  const preset = PRESETS[presetKey];
-  const sections = preset.sections || [];
-  els.promptsTab.hidden = !sections.length;
-  if (!sections.length) {
-    els.prompts.innerHTML = '';
-    if (document.querySelector('.tabs .on')?.dataset.tab === 'prompts') showTab('setup');
-    return;
-  }
-
+  const sections = (PRESETS[presetKey] && PRESETS[presetKey].sections) || [];
+  els.promptsBox.hidden = !sections.length;
+  if (!sections.length) { els.prompts.innerHTML = ''; return; }
   const done = new Set(store.get('done.' + presetKey, []));
-  const titleCase = (s) => s.toLowerCase().replace(/(^|\s|\()\w/g, (m) => m.toUpperCase());
-
+  const titleCase = (s) => s.toLowerCase().replace(/(^|\s)\w/g, (m) => m.toUpperCase());
   els.prompts.innerHTML = sections.map((section) => {
     const items = section.prompts.map((p) => `
       <div class="prompt${done.has(p.n) ? ' done' : ''}" data-n="${p.n}">
         <input type="checkbox" aria-label="Mark prompt ${p.n} done" ${done.has(p.n) ? 'checked' : ''}>
         <button type="button"><b>${p.n}.</b>${escapeHtml(p.text)}</button>
       </div>`).join('');
-    return `<div class="section-title">${escapeHtml(section.label)} · ${escapeHtml(titleCase(section.title))}</div>${items}`;
+    return `<div class="section-label">${escapeHtml(section.label)} · ${escapeHtml(titleCase(section.title))}</div>${items}`;
   }).join('');
 }
 
@@ -497,7 +684,6 @@ els.prompts.addEventListener('click', (e) => {
   const card = e.target.closest('.prompt');
   if (!card) return;
   const n = Number(card.dataset.n);
-
   if (e.target.matches('input[type=checkbox]')) {
     const done = new Set(store.get('done.' + presetKey, []));
     if (e.target.checked) done.add(n); else done.delete(n);
@@ -505,59 +691,57 @@ els.prompts.addEventListener('click', (e) => {
     card.classList.toggle('done', e.target.checked);
     return;
   }
-
-  if (e.target.closest('button')) {
-    const prompt = PRESETS[presetKey].sections.flatMap((s) => s.prompts).find((p) => p.n === n);
-    const comment = prompt.text.split('\n').map((line, i) => (i === 0 ? `-- ${n}. ${line}` : `--    ${line}`)).join('\n');
-    const ed = els.editor;
-    const sep = ed.value.trim() ? (ed.value.endsWith('\n') ? '\n' : '\n\n') : '';
-    ed.value = ed.value + sep + comment + '\n';
-    store.set('editor.' + presetKey, ed.value);
-    ed.focus();
-    ed.selectionStart = ed.selectionEnd = ed.value.length;
-    ed.scrollTop = ed.scrollHeight;
-  }
+  if (!e.target.closest('button')) return;
+  const prompt = PRESETS[presetKey].sections.flatMap((s) => s.prompts).find((p) => p.n === n);
+  const comment = prompt.text.split('\n').map((line, i) => (i === 0 ? `-- ${n}. ${line}` : `--    ${line}`)).join('\n');
+  const doc = view.state.doc;
+  const text = doc.toString();
+  const sep = text.trim() ? (text.endsWith('\n') ? '\n' : '\n\n') : '';
+  const insert = sep + comment + '\n';
+  view.dispatch({ changes: { from: doc.length, insert }, selection: { anchor: doc.length + insert.length }, scrollIntoView: true });
+  showTop('editor');
 });
 
-// ---------- UI wiring ----------
+// ---------- Scratch pad, splitter, tabs ----------
 
-function showTab(name) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
-  document.querySelectorAll('.tabpane').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
-}
+els.scratchText.value = store.get('scratch', '');
+els.scratchText.addEventListener('input', () => store.set('scratch', els.scratchText.value));
 
-function setButtons() {
-  els.runBtn.disabled = !db || busy;
-  els.loadBtn.disabled = !db || busy;
-  els.runBtn.textContent = busy ? 'Running…' : 'Run';
+function setScratch(visible) {
+  els.scratch.hidden = !visible;
+  els.scratchBtn.setAttribute('aria-pressed', String(visible));
+  store.set('scratchVisible', visible);
 }
+setScratch(store.get('scratchVisible', true));
+els.scratchBtn.addEventListener('click', () => setScratch(els.scratch.hidden));
 
-function applyPreset(key) {
-  presetKey = key;
-  store.set('preset', key);
-  const preset = PRESETS[key];
-  els.preset.value = key;
-  els.setupSql.value = store.get('setup.' + key, preset.setup);
-  els.editor.value = store.get('editor.' + key, preset.starter);
-  renderPrompts();
-}
+const savedHeight = store.get('topHeight', null);
+if (savedHeight) document.documentElement.style.setProperty('--top-height', savedHeight + 'px');
+els.splitter.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  els.splitter.classList.add('drag');
+  els.splitter.setPointerCapture(e.pointerId);
+  const top = els.topArea.getBoundingClientRect().top;
+  const move = (ev) => {
+    const h = Math.max(120, Math.min(window.innerHeight - 220, ev.clientY - top));
+    document.documentElement.style.setProperty('--top-height', h + 'px');
+    store.set('topHeight', Math.round(h));
+  };
+  const up = () => {
+    els.splitter.classList.remove('drag');
+    els.splitter.removeEventListener('pointermove', move);
+    els.splitter.removeEventListener('pointerup', up);
+  };
+  els.splitter.addEventListener('pointermove', move);
+  els.splitter.addEventListener('pointerup', up);
+});
 
-// Tab inserts two spaces; Ctrl/Cmd+Enter runs.
-function codeKeys(textarea, onRun) {
-  textarea.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      onRun();
-      return;
-    }
-    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      const { selectionStart: s, selectionEnd: end, value } = textarea;
-      textarea.value = value.slice(0, s) + '  ' + value.slice(end);
-      textarea.selectionStart = textarea.selectionEnd = s + 2;
-    }
-  });
-}
+document.querySelectorAll('[data-top]').forEach((b) => b.addEventListener('click', () => showTop(b.dataset.top)));
+document.querySelectorAll('[data-bottom]').forEach((b) => b.addEventListener('click', () => showBottom(b.dataset.bottom)));
+els.runBtn.addEventListener('click', runQuery);
+els.explainBtn.addEventListener('click', runExplain);
+
+// ---------- Editor ----------
 
 for (const [key, preset] of Object.entries(PRESETS)) {
   const opt = document.createElement('option');
@@ -565,33 +749,59 @@ for (const [key, preset] of Object.entries(PRESETS)) {
   opt.textContent = preset.name;
   els.preset.append(opt);
 }
+els.preset.value = presetKey;
 
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-els.preset.addEventListener('change', async () => {
-  applyPreset(els.preset.value);
-  els.results.innerHTML = '<div class="empty">Results show up here.</div>';
-  await loadSetup();
+view = new EditorView({
+  doc: store.get('editor', PRESETS[presetKey].starter),
+  parent: $('editor'),
+  extensions: [
+    Prec.highest(keymap.of([
+      { key: 'Mod-Enter', run: () => { runQuery(); return true; } },
+      { key: 'F5', run: () => { runQuery(); return true; }, preventDefault: true },
+    ])),
+    basicSetup,
+    EditorView.lineWrapping,
+    keymap.of([indentWithTab]),
+    sqlConfig.of(sql({ dialect: PostgreSQL })),
+    EditorView.updateListener.of((u) => { if (u.docChanged) store.set('editor', u.state.doc.toString()); }),
+  ],
 });
-els.loadBtn.addEventListener('click', loadSetup);
-els.restoreBtn.addEventListener('click', () => {
-  els.setupSql.value = PRESETS[presetKey].setup;
-  store.set('setup.' + presetKey, els.setupSql.value);
-  els.setupStatus.className = 'status';
-  els.setupStatus.textContent = 'Original setup restored. Click Load to apply it.';
-});
-els.runBtn.addEventListener('click', runEditor);
-els.clearBtn.addEventListener('click', () => {
-  els.results.innerHTML = '<div class="empty">Results show up here.</div>';
-});
-els.editor.addEventListener('input', () => store.set('editor.' + presetKey, els.editor.value));
-els.setupSql.addEventListener('input', () => store.set('setup.' + presetKey, els.setupSql.value));
-codeKeys(els.editor, runEditor);
-codeKeys(els.setupSql, loadSetup);
+renderPrompts();
+setBusy(true);
 
-applyPreset(presetKey);
-setButtons();
+// ---------- Start PostgreSQL ----------
 
-if (await startDatabase()) {
-  setButtons();
-  await loadSetup();
+async function start() {
+  try {
+    const mod = await import(PGLITE_URL);
+    const keep = (v) => v;
+    const t = mod.types;
+    parsers = { [t.DATE]: keep, [t.TIMESTAMP]: keep, [t.TIMESTAMPTZ]: keep, [t.TIME]: keep, [t.TIMETZ]: keep, [t.INT8]: keep };
+    db = await mod.PGlite.create();
+    const v = await db.query('SHOW server_version');
+    els.engine.textContent = `PostgreSQL ${String(v.rows[0]?.server_version || '').split(' ')[0]} · running in your browser`;
+    const types = await db.query('SELECT oid::int AS oid, format_type(oid, NULL) AS name FROM pg_type');
+    typeNames = new Map(types.rows.map((r) => [r.oid, r.name]));
+  } catch (err) {
+    els.engine.textContent = 'PostgreSQL could not start';
+    els.outMessages.innerHTML = `<div class="msg err">Couldn't start PostgreSQL: ${escapeHtml(err.message || String(err))}\nCheck your connection and reload the page.</div>`;
+    showBottom('messages');
+    return;
+  }
+
+  // Rebuild whatever data was loaded last time (sample, uploads, pastes).
+  const saved = store.get('setupScript', null);
+  if (saved === null) {
+    await loadPreset(presetKey, { keepEditor: true });
+  } else {
+    setBusy(true);
+    const r = await runScript(saved);
+    if (r.ok) setDataStatus(saved.trim() ? 'Your data from last time was reloaded.' : 'Empty database.', 'ok');
+    else setDataStatus('Reloading your data failed: ' + r.message, 'err');
+    await refreshTree();
+    setBusy(false);
+  }
+  setStatus('Ready. Changes made by queries reset when the page reloads; loaded data comes back.');
 }
+
+start();

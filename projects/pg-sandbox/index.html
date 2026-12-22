@@ -4,16 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PostgreSQL Sandbox</title>
-  <meta name="description" content="Paste a schema, write queries and see the results. Real PostgreSQL running in your browser.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23244a7b%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27sans-serif%27 font-size=%2715%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EPG%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css?v=1">
-  <script type="module" src="app.js?v=1"></script>
+  <meta name="description" content="A pgAdmin-style PostgreSQL query tool that runs in your browser. Load sample data or upload your own, then query it.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23326690%27/%3E%3Ctext x=%2716%27 y=%2722%27 font-family=%27sans-serif%27 font-size=%2715%27 font-weight=%27700%27 fill=%27white%27 text-anchor=%27middle%27%3EPG%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="app.js?v=2"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./"><b>PG</b><span>Sandbox</span></a>
+    <a class="brand" href="./"><b>PG</b> Sandbox</a>
     <span class="engine" id="engine">Starting PostgreSQL…</span>
     <nav class="toplinks">
       <a href="/projects/queryquest/">QueryQuest lessons</a>
@@ -21,54 +19,88 @@
     </nav>
   </header>
 
-  <main class="layout">
-    <section class="panel side" aria-label="Database setup, schema and prompts">
-      <div class="tabs" role="tablist">
-        <button role="tab" class="on" data-tab="setup">Setup</button>
-        <button role="tab" data-tab="schema">Schema</button>
-        <button role="tab" data-tab="prompts" id="promptsTab">Prompts</button>
-      </div>
-
-      <div class="tabpane" id="tab-setup">
-        <label class="label" for="preset">Starting database</label>
+  <main class="app">
+    <!-- Left: data + schema browser -->
+    <aside class="browser" aria-label="Database browser">
+      <div class="panel-title">Data</div>
+      <div class="data-tools">
+        <label class="label" for="preset">Sample database</label>
         <select id="preset"></select>
-        <label class="label" for="setupSql">Tables and data (CREATE TABLE, INSERT …)</label>
-        <textarea id="setupSql" class="code" spellcheck="false"></textarea>
         <div class="row">
-          <button class="primary" id="loadBtn">Load into database</button>
-          <button class="ghost" id="restoreBtn" title="Put back the preset's original setup SQL">Restore preset</button>
+          <button class="btn primary" id="loadPresetBtn">Load sample</button>
+          <button class="btn" id="resetBtn" title="Delete every table">Empty database</button>
         </div>
-        <p class="note">Loading wipes the database and rebuilds it from this SQL. Use it to reset after changing or deleting data.</p>
-        <div id="setupStatus" class="status" aria-live="polite"></div>
+        <div class="row">
+          <button class="btn" id="uploadBtn">Upload .sql / .csv</button>
+          <button class="btn" id="pasteBtn">Paste SQL</button>
+          <input type="file" id="fileInput" accept=".sql,.csv,.txt,text/csv" multiple hidden>
+        </div>
+        <div id="dataStatus" class="status" aria-live="polite"></div>
       </div>
 
-      <div class="tabpane" id="tab-schema" hidden>
-        <div id="schema" class="schema"></div>
-      </div>
+      <div class="panel-title">Tables <button class="icon-btn" id="refreshBtn" title="Refresh">↻</button></div>
+      <div id="tree" class="tree"></div>
 
-      <div class="tabpane" id="tab-prompts" hidden>
-        <p class="note">Click a prompt to add it to the editor as a comment. Tick it off when you're done.</p>
+      <details id="promptsBox" class="prompts-box">
+        <summary>Practice prompts</summary>
+        <p class="hint">Click a prompt to add it to the editor as a comment.</p>
         <div id="prompts"></div>
-      </div>
-    </section>
+      </details>
+    </aside>
 
-    <section class="panel work" aria-label="Query editor and results">
-      <div class="editorhead">
-        <span>query.sql</span>
-        <span class="hint">Ctrl+Enter / ⌘+Enter runs everything, or only the selected text</span>
+    <!-- Right: query tool -->
+    <section class="tool" aria-label="Query tool">
+      <div class="tabbar">
+        <button class="tab on" data-top="editor">Query Editor</button>
+        <button class="tab" data-top="history">Query History</button>
+        <span class="spacer"></span>
+        <button class="btn run" id="runBtn" disabled title="Run (Ctrl+Enter / Cmd+Enter or F5)">▶ Run</button>
+        <button class="btn" id="explainBtn" disabled title="Show the query plan">Explain</button>
+        <button class="btn" id="scratchBtn" aria-pressed="true">Scratch Pad</button>
       </div>
-      <textarea id="editor" class="code editor" spellcheck="false" aria-label="SQL editor"></textarea>
-      <div class="actions">
-        <div class="row">
-          <button class="primary" id="runBtn" disabled>Run</button>
-          <button class="ghost" id="clearBtn">Clear results</button>
+
+      <div class="top-area" id="topArea">
+        <div class="pane" id="pane-editor"><div id="editor"></div></div>
+        <div class="pane" id="pane-history" hidden>
+          <div class="history-head">
+            <span>Most recent first. Click a query to put it back in the editor.</span>
+            <button class="btn small" id="clearHistoryBtn">Clear history</button>
+          </div>
+          <ul id="history" class="history"></ul>
         </div>
-        <span class="note small">Also understands <code>\dt</code>, <code>\d</code>, <code>\d table</code> and <code>\ds</code></span>
+        <aside class="scratch" id="scratch">
+          <div class="scratch-head">Scratch Pad</div>
+          <textarea id="scratchText" spellcheck="false" placeholder="Notes, half-written queries, anything. Saved in this browser."></textarea>
+        </aside>
       </div>
-      <div id="results" class="results" aria-live="polite">
-        <div class="empty">Results show up here.</div>
+
+      <div class="splitter" id="splitter" role="separator" aria-orientation="horizontal" title="Drag to resize"></div>
+
+      <div class="tabbar bottom">
+        <button class="tab on" data-bottom="data">Data Output</button>
+        <button class="tab" data-bottom="explain">Explain</button>
+        <button class="tab" data-bottom="messages">Messages</button>
       </div>
+      <div class="bottom-area">
+        <div class="out" id="out-data"><div class="empty">Run a query to see its results here.</div></div>
+        <div class="out" id="out-explain" hidden><div class="empty">Click Explain to see how PostgreSQL plans to run your query.</div></div>
+        <div class="out" id="out-messages" hidden><div class="empty">No messages yet.</div></div>
+      </div>
+      <div class="statusbar" id="statusbar">Ready</div>
     </section>
   </main>
+
+  <dialog id="pasteDialog" class="dialog">
+    <form method="dialog">
+      <h2>Paste SQL</h2>
+      <p class="hint">CREATE TABLE and INSERT statements, or any other SQL.</p>
+      <textarea id="pasteText" spellcheck="false"></textarea>
+      <div class="row end">
+        <button class="btn" value="cancel">Cancel</button>
+        <button class="btn" value="replace" id="pasteReplace">Replace database</button>
+        <button class="btn primary" value="add" id="pasteAdd">Add to database</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
