@@ -741,6 +741,65 @@ document.querySelectorAll('[data-bottom]').forEach((b) => b.addEventListener('cl
 els.runBtn.addEventListener('click', runQuery);
 els.explainBtn.addEventListener('click', runExplain);
 
+
+// ---------- Key press panel (shows what the page receives) ----------
+
+let currentKeyEntry = null;
+function runFromKey() {
+  if (currentKeyEntry) currentKeyEntry.ran = true;
+  runQuery();
+  return true;
+}
+
+const keylogEntries = [];
+const KEY_NAMES = { Enter: 'Return', Meta: '⌘ Command', Control: '⌃ Control', Alt: '⌥ Option', Shift: '⇧ Shift', ' ': 'Space' };
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+function describeKeys(e) {
+  const parts = [];
+  if (e.ctrlKey && e.key !== 'Control') parts.push('⌃ Control');
+  if (e.altKey && e.key !== 'Alt') parts.push('⌥ Option');
+  if (e.shiftKey && e.key !== 'Shift') parts.push('⇧ Shift');
+  if (e.metaKey && e.key !== 'Meta') parts.push(isMac ? '⌘ Command' : 'Win');
+  parts.push(KEY_NAMES[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : e.key));
+  return parts.join(' + ');
+}
+
+function renderKeylog() {
+  const list = $('keylogList');
+  if (!keylogEntries.length) { list.innerHTML = '<li class="kl-empty">Press some keys…</li>'; return; }
+  list.innerHTML = keylogEntries.map((k) => `<li>
+    <div class="kl-keys">${escapeHtml(k.keys)}</div>
+    <div class="kl-meta">code: ${escapeHtml(k.code)} · ${k.inEditor ? 'cursor in editor' : 'cursor NOT in editor'}</div>
+    ${k.ran ? '<div class="kl-ran">▶ ran the query</div>' : k.wasRunKey ? '<div class="kl-no">did not run the query</div>' : ''}
+  </li>`).join('');
+}
+
+window.addEventListener('keydown', (e) => {
+  if ($('keylog').hidden) { currentKeyEntry = null; return; }
+  const entry = {
+    keys: describeKeys(e),
+    code: e.code || '(none)',
+    inEditor: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-editor')),
+    wasRunKey: e.key === 'Enter' || e.key === 'F5',
+    ran: false,
+  };
+  currentKeyEntry = entry;
+  keylogEntries.unshift(entry);
+  keylogEntries.length = Math.min(keylogEntries.length, 12);
+  // Draw after the editor has handled the key (and maybe marked it as a run).
+  setTimeout(renderKeylog, 0);
+}, true);
+
+function setKeylog(visible) {
+  $('keylog').hidden = !visible;
+  $('keysBtn').setAttribute('aria-pressed', String(visible));
+  store.set('keylogVisible', visible);
+}
+setKeylog(store.get('keylogVisible', false));
+$('keysBtn').addEventListener('click', () => { setKeylog($('keylog').hidden); if (view) view.focus(); });
+$('keylogClear').addEventListener('click', () => { keylogEntries.length = 0; renderKeylog(); if (view) view.focus(); });
+
 // ---------- Editor ----------
 
 for (const [key, preset] of Object.entries(PRESETS)) {
@@ -756,10 +815,10 @@ view = new EditorView({
   parent: $('editor'),
   extensions: [
     Prec.highest(keymap.of([
-      { key: 'Mod-Enter', run: () => { runQuery(); return true; } },
+      { key: 'Mod-Enter', run: () => runFromKey() },
       // Control+Return also runs on a Mac, where Mod-Enter only means Command+Return.
-      { key: 'Ctrl-Enter', run: () => { runQuery(); return true; } },
-      { key: 'F5', run: () => { runQuery(); return true; }, preventDefault: true },
+      { key: 'Ctrl-Enter', run: () => runFromKey() },
+      { key: 'F5', run: () => runFromKey(), preventDefault: true },
     ])),
     basicSetup,
     EditorView.lineWrapping,

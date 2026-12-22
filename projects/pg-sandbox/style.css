@@ -261,6 +261,33 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: 13px; min-
 .dialog h2 { margin: 0; font-size: 17px; }
 .dialog textarea { height: 50vh; border: 1px solid var(--border-strong); border-radius: 4px; padding: 10px; font: 13px/1.5 var(--mono); resize: vertical; }
 
+.tool { position: relative; }
+.keylog {
+  position: absolute;
+  right: 12px;
+  bottom: 34px;
+  width: 300px;
+  max-height: 60%;
+  overflow: auto;
+  background: #1f2933;
+  color: #e6edf3;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(15, 25, 40, .35);
+  font: 12.5px/1.45 var(--mono);
+  z-index: 5;
+}
+.keylog[hidden] { display: none; }
+.keylog-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #36424e; font-family: system-ui, sans-serif; font-weight: 600; }
+.keylog-head .icon-btn { color: #9fb3c8; font-size: 12px; }
+.keylog ol { list-style: none; margin: 0; padding: 4px 0; }
+.keylog li { padding: 5px 12px; border-bottom: 1px solid #2b3640; }
+.keylog li:first-child { background: #2a3a4a; }
+.keylog .kl-keys { font-size: 14px; font-weight: 600; }
+.keylog .kl-meta { color: #9fb3c8; font-size: 11.5px; }
+.keylog .kl-ran { color: #7ee2a8; font-weight: 600; }
+.keylog .kl-no { color: #f3a78f; }
+.keylog .kl-empty { color: #9fb3c8; }
+
 @media (max-width: 860px) {
   body { height: auto; min-height: 100%; }
   .app { display: block; }
